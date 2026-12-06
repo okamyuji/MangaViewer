@@ -7,7 +7,7 @@ import Testing
 private func makeContext() throws -> ModelContext {
     let schema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
     let container = try ModelContainer(
-        for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+        for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
     )
     return ModelContext(container)
 }

@@ -10,7 +10,7 @@ struct BookLibraryMembershipTests {
     init() throws {
         let schema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
         let container = try ModelContainer(
-            for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+            for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
         )
         context = ModelContext(container)
     }
