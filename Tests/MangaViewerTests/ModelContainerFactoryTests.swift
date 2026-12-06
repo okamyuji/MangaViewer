@@ -25,7 +25,8 @@ struct ModelContainerFactoryTests {
         do {
             let oldSchema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
             let old = try ModelContainer(
-                for: oldSchema, configurations: [ModelConfiguration(schema: oldSchema, url: url, cloudKitDatabase: .none)]
+                for: oldSchema,
+                configurations: [ModelConfiguration(schema: oldSchema, url: url, cloudKitDatabase: .none)]
             )
             let book = Book(title: "kept", filePath: "/old", type: .cbz, totalPages: 3)
             book.progress = ReadingProgress(currentPage: 2)

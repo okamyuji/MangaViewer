@@ -180,7 +180,11 @@ final class LibraryViewModel {
         // Another scan of the same folder may have inserted this file while we were awaiting.
         // The check and the insert below run on MainActor without a suspension point between them.
         let filePath = info.filePath
-        let duplicates = FetchDescriptor<Book>(predicate: #Predicate { $0.filePath == filePath })
+        // Books saved before paths were resolved keep the symlinked path they were picked through.
+        let pickedPath = url.path
+        let duplicates = FetchDescriptor<Book>(
+            predicate: #Predicate { $0.filePath == filePath || $0.filePath == pickedPath }
+        )
         guard (try? modelContext.fetchCount(duplicates)) == 0 else { return }
 
         // SwiftData insertion must happen on MainActor

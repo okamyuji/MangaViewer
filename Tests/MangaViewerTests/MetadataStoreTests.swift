@@ -306,4 +306,85 @@ struct MetadataStoreTests {
         #expect(store.tags().isEmpty)
         #expect(try context.fetch(FetchDescriptor<BookRecord>()).count == 1)
     }
+
+    @Test func lateProgressOfAMergedDuplicateIsReattached() {
+        let (store, context) = makeStore()
+        store.saveProgress(hash: "v1:a", page: 2, completed: false, at: t0)
+        let late = DeviceProgress()
+        late.deviceID = "B"
+        late.currentPage = 9
+        late.updatedAt = t0.addingTimeInterval(60)
+        late.contentHash = "v1:a"
+        context.insert(late)
+
+        store.deduplicate()
+
+        #expect(late.record?.contentHash == "v1:a")
+        #expect(store.progress(for: "v1:a")?.currentPage == 9)
+    }
+
+    @Test func lateProgressOlderThanTheSameDevicesRowIsDropped() throws {
+        let (store, context) = makeStore(device: "B")
+        store.saveProgress(hash: "v1:a", page: 5, completed: false, at: t0.addingTimeInterval(60))
+        let late = DeviceProgress()
+        late.deviceID = "B"
+        late.currentPage = 1
+        late.updatedAt = t0
+        late.contentHash = "v1:a"
+        context.insert(late)
+
+        store.deduplicate()
+
+        #expect(store.progress(for: "v1:a")?.currentPage == 5)
+        #expect(try context.fetch(FetchDescriptor<DeviceProgress>()).count == 1)
+    }
+
+    @Test func lateBookmarkOfAMergedDuplicateIsReattached() {
+        let (store, context) = makeStore()
+        _ = store.addBookmark(hash: "v1:a", page: 1, note: nil)
+        let late = SyncedBookmark()
+        late.pageNumber = 7
+        late.contentHash = "v1:a"
+        context.insert(late)
+
+        store.deduplicate()
+
+        #expect(store.bookmarks(for: "v1:a").map(\.pageNumber) == [1, 7])
+    }
+
+    @Test func newRowsCarryTheirBooksHash() {
+        let (store, _) = makeStore()
+        store.saveProgress(hash: "v1:a", page: 1, completed: false)
+        _ = store.addBookmark(hash: "v1:a", page: 2, note: nil)
+        #expect(store.record(for: "v1:a").progresses?.map(\.contentHash) == ["v1:a"])
+        #expect(store.bookmarks(for: "v1:a").map(\.contentHash) == ["v1:a"])
+    }
+
+    @Test func removeBookmarkRemovesThePageFromEveryDuplicate() throws {
+        let (store, context) = makeStore()
+        let first = insertRecord(context, hash: "v1:a", createdAt: t0)
+        let second = insertRecord(context, hash: "v1:a", createdAt: t0.addingTimeInterval(1))
+        insertBookmark(context, to: first, page: 4, createdAt: t0)
+        insertBookmark(context, to: second, page: 4, createdAt: t0)
+        insertBookmark(context, to: second, page: 6, createdAt: t0)
+        let shown = try #require(store.bookmarks(for: "v1:a").first { $0.pageNumber == 4 })
+
+        store.removeBookmark(shown)
+
+        #expect(store.bookmarks(for: "v1:a").map(\.pageNumber) == [6])
+    }
+
+    @Test func unhashedBookKeepsItsLegacyTagUntilIdentified() {
+        let (store, context) = makeStore()
+        let tag = store.addTag(name: "SF", colorHex: "#000000")
+        let legacy = MangaViewer.Tag(name: "SF", colorHex: "#000000")
+        context.insert(legacy)
+        let unhashed = Book(title: "cloud", filePath: "/cloud", type: .cbz, totalPages: 1)
+        context.insert(unhashed)
+        unhashed.tags = [legacy]
+        let other = Book(title: "plain", filePath: "/plain", type: .cbz, totalPages: 1)
+        context.insert(other)
+
+        #expect(Book.tagged(tag, in: [unhashed, other]).map(\.title) == ["cloud"])
+    }
 }

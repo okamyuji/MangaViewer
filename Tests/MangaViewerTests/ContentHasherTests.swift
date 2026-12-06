@@ -15,6 +15,29 @@ private func writeFile(_ bytes: [UInt8], named name: String, in dir: URL) throws
 }
 
 struct ContentHasherTests {
+    @Test func pageSymlinkedOutsideTheFolderHashesByItsNameInTheBook() throws {
+        let book = try tempDir()
+        let elsewhere = try tempDir()
+        let target = try writeFile([1, 2, 3], named: "x.png", in: elsewhere)
+        try FileManager.default.createSymbolicLink(
+            at: book.appendingPathComponent("001.png"), withDestinationURL: target
+        )
+        let plain = try tempDir()
+        _ = try writeFile([1, 2, 3], named: "001.png", in: plain)
+
+        #expect(try ContentHasher.hash(of: book, type: .folder) == ContentHasher.hash(of: plain, type: .folder))
+    }
+
+    @Test func pageNameWithTabAndNewlineCannotPoseAsTwoPages() throws {
+        let tricky = try tempDir()
+        _ = try writeFile([1, 2], named: "001.png\t1\n002.png", in: tricky)
+        let twoPages = try tempDir()
+        _ = try writeFile([1], named: "001.png", in: twoPages)
+        _ = try writeFile([1, 2], named: "002.png", in: twoPages)
+
+        #expect(try ContentHasher.hash(of: tricky, type: .folder) != ContentHasher.hash(of: twoPages, type: .folder))
+    }
+
     @Test func sameBytesSameHashEvenAfterRename() throws {
         let dir = try tempDir()
         let lhs = try writeFile(Array(repeating: 7, count: 5000), named: "lhs.cbz", in: dir)

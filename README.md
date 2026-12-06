@@ -245,7 +245,7 @@ xcrun devicectl device install app --device <識別子> build/ipad/Build/Product
 
 ### iCloud同期の準備
 
-1. 開発者アカウントでiCloudコンテナ`iCloud.work.okamyuji.mangaviewer`を作ります。
+1. 開発者アカウントでiCloudコンテナ`iCloud.work.okamyuji.mangaviewer`を作ります。自分のチームでビルドするときは、自分のチームのコンテナIDを作ります。そのIDを`MangaViewer.entitlements`、`MangaViewer-iPad.entitlements`、`ModelContainerFactory.containerID`の3か所に書きます。
 2. `Local.xcconfig`に自分の`DEVELOPMENT_TEAM`を書き、XcodeでmacOS版とiPad版をビルドします。
 3. Debugビルドを起動引数`-InitializeCloudKitSchema`付きで一度起動し、開発環境にCloudKitのスキーマを作ります。アプリがまだ書いていない項目もこの手順で作られます。
 4. 最初に本番へ反映する前に、レコード型と項目の名前と型を見直します。

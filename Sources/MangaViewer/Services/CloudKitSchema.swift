@@ -23,7 +23,7 @@ enum CloudKitSchema {
                     description.shouldAddStoreAsynchronously = false
                     guard let model = NSManagedObjectModel.makeManagedObjectModel(
                         for: ModelContainerFactory.syncedModels
-                    ) else { return }
+                    ) else { throw MangaViewerError.extractionFailed("No managed object model for the synced store") }
                     let container = NSPersistentCloudKitContainer(name: "Synced", managedObjectModel: model)
                     container.persistentStoreDescriptions = [description]
                     var loadError: (any Error)?

@@ -42,8 +42,9 @@ final class ReaderViewModel {
         currentPage < totalPages - 1 || nextVolume != nil
     }
 
+    /// Bookmarks live under the book's hash, which an unhashed book gets only after it is opened.
     var canBookmark: Bool {
-        currentBook != nil
+        currentBook?.contentHash != nil && metadata != nil
     }
 
     var hasBookmarkOnCurrentPage: Bool {
@@ -122,9 +123,7 @@ final class ReaderViewModel {
             }
             provider = opened
             totalPages = provider?.pageCount ?? 0
-            if let metadata {
-                await identify(book, at: url, metadata: metadata)
-            }
+            guard await identifyIfNeeded(book, at: url, requestID: requestID, startPage: startPage) else { return }
 
             if totalPages == 0 {
                 provider?.close()
@@ -304,7 +303,7 @@ final class ReaderViewModel {
     }
 
     func toggleBookmark() {
-        guard currentBook != nil else { return }
+        guard canBookmark else { return }
 
         if let existing = sortedBookmarks.first(where: { $0.pageNumber == currentPage }) {
             removeBookmark(existing)
@@ -466,6 +465,18 @@ extension ReaderViewModel {
 
     /// Books imported before sync, or skipped at launch while only in iCloud, get their hash once
     /// the file is open, and their old reading data moves to the synced store then.
+    /// False when a newer open replaced this one while the hash was computed.
+    private func identifyIfNeeded(_ book: Book, at url: URL, requestID: Int, startPage: Int?) async -> Bool {
+        guard let metadata, book.contentHash == nil else { return true }
+        await identify(book, at: url, metadata: metadata)
+        guard isCurrentOpen(requestID) else { return false }
+        // The position picked before the hash was known came from the old store.
+        if startPage == nil {
+            currentPage = savedPage(of: book, in: metadata)
+        }
+        return true
+    }
+
     private func identify(_ book: Book, at url: URL, metadata: MetadataStore) async {
         guard book.contentHash == nil, let modelContext else { return }
         let type = book.type

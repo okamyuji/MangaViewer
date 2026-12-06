@@ -7,7 +7,8 @@ import Testing
 private func makeContext() throws -> ModelContext {
     let schema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
     let container = try ModelContainer(
-        for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
+        for: schema,
+        configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
     )
     return ModelContext(container)
 }
@@ -365,6 +366,26 @@ struct AddBookContentHashTests {
 }
 
 @MainActor
+struct LegacyAliasPathTests {
+    @Test func bookSavedUnderASymlinkedPathIsNotAddedAgain() async throws {
+        let context = try makeContext()
+        let real = try makeFolderWithSampleBook(pages: 1)
+        let alias = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
+        let aliasFile = alias.appendingPathComponent("sample.cbz")
+        context.insert(Book(title: "sample", filePath: aliasFile.path, type: .cbz, totalPages: 1))
+        try context.save()
+        let library = LibraryViewModel(
+            modelContext: context, startWatching: false, settings: SettingsViewModel(store: makeIsolatedSettingsStore())
+        )
+
+        await library.addFolder(aliasFile)
+
+        #expect(try context.fetchCount(FetchDescriptor<Book>()) == 1)
+    }
+}
+
+@MainActor
 struct BackfillContentHashTests {
     @Test func backfillSkipsUnreachableFilesAndHashesOthers() async throws {
         let container = try ModelContainerFactory.make(inMemory: true)
@@ -392,6 +413,29 @@ struct BackfillContentHashTests {
         #expect(metadata.progress(for: expected)?.currentPage == 1)
         #expect(missing.contentHash == nil)
         #expect(missing.progress?.currentPage == 1)
+    }
+
+    @Test func backfillSkipsABookDeletedBeforeItsTurn() async throws {
+        let container = try ModelContainerFactory.make(inMemory: true)
+        let context = container.mainContext
+        let folder = try makeFolderWithSampleBook(pages: 2)
+        let file = folder.appendingPathComponent("sample.cbz")
+        let deleted = Book(title: "deleted", filePath: file.path, type: .cbz, totalPages: 2)
+        let kept = Book(title: "kept", filePath: file.path, type: .cbz, totalPages: 2)
+        context.insert(deleted)
+        context.insert(kept)
+        try context.save()
+        context.delete(deleted)
+        try context.save()
+        let metadata = MetadataStore(context: context, deviceID: "A")
+        let library = LibraryViewModel(
+            modelContext: context, startWatching: false, settings: SettingsViewModel(store: makeIsolatedSettingsStore())
+        )
+
+        await library.backfill([deleted, kept], metadata: metadata)
+
+        #expect(try kept.contentHash == (ContentHasher.hash(of: file, type: .cbz)))
+        #expect(deleted.contentHash == nil)
     }
 }
 

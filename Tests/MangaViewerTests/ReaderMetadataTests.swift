@@ -75,6 +75,32 @@ struct ReaderMetadataTests {
         reader.closeBook()
     }
 
+    @Test func unhashedBookOpensAtItsSyncedProgressOnceIdentified() async throws {
+        book.contentHash = nil
+        let other = DeviceProgress()
+        other.deviceID = "elsewhere"
+        other.currentPage = 4
+        other.updatedAt = t0
+        context.insert(other)
+        other.record = metadata.record(for: hash)
+        let reader = makeReader()
+
+        await reader.openBook(book, modelContext: context, metadata: metadata)
+        try await Task.sleep(for: .milliseconds(200))
+
+        #expect(reader.currentPage == 4)
+        #expect(metadata.progress(for: hash)?.currentPage == 4)
+        reader.closeBook()
+    }
+
+    @Test func bookmarkingWaitsForTheBooksHash() async {
+        let reader = makeReader()
+        await reader.openBook(book, modelContext: context)
+
+        #expect(!reader.canBookmark)
+        reader.closeBook()
+    }
+
     @Test func openBookComputesMissingHashAndMigrates() async {
         book.contentHash = nil
         let legacy = ReadingProgress(currentPage: 5)

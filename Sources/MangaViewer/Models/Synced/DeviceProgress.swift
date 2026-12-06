@@ -8,6 +8,8 @@ final class DeviceProgress {
     var currentPage = 0
     var isCompleted = false
     var updatedAt = Date.distantPast
+    /// Lets a row that arrives after its record was merged away find the surviving record.
+    var contentHash = ""
     var record: BookRecord?
 
     init() {}

@@ -49,6 +49,7 @@ final class MetadataStore {
         let own = record.progresses?.first { $0.deviceID == deviceID } ?? {
             let created = DeviceProgress()
             created.deviceID = deviceID
+            created.contentHash = hash
             context.insert(created)
             created.record = record
             return created
@@ -100,14 +101,25 @@ final class MetadataStore {
         let bookmark = SyncedBookmark()
         bookmark.pageNumber = page
         bookmark.note = note
+        bookmark.contentHash = hash
         context.insert(bookmark)
         bookmark.record = record
         save()
         return true
     }
 
+    /// Until duplicates merge, the same page can be marked on more than one record of the book.
     func removeBookmark(_ bookmark: SyncedBookmark) {
-        context.delete(bookmark)
+        let page = bookmark.pageNumber
+        if let hash = bookmark.record?.contentHash {
+            for record in records(for: hash) {
+                for copy in record.bookmarks ?? [] where copy.pageNumber == page {
+                    context.delete(copy)
+                }
+            }
+        } else {
+            context.delete(bookmark)
+        }
         save()
     }
 
@@ -131,6 +143,7 @@ final class MetadataStore {
     }
 
     func deduplicate() {
+        reattachOrphans()
         let all = fetch(FetchDescriptor<BookRecord>())
         for group in Dictionary(grouping: all, by: \.contentHash).values where group.count > 1 {
             _ = merged(group)
@@ -167,6 +180,26 @@ final class MetadataStore {
             survivor.tags = (survivor.tags ?? []) + [tag]
         }
         context.delete(duplicate)
+    }
+
+    /// CloudKit delivers a merged-away record's children in later batches; they arrive with no record.
+    private func reattachOrphans() {
+        for progress in fetch(DeviceProgress.detached)
+            where !progress.contentHash.isEmpty {
+            adopt(progress, into: record(for: progress.contentHash))
+            // A row that loses to the record's own row has nowhere left to go.
+            if progress.record == nil {
+                context.delete(progress)
+            }
+        }
+        for bookmark in fetch(SyncedBookmark.detached)
+            where !bookmark.contentHash.isEmpty {
+            adopt(bookmark, into: record(for: bookmark.contentHash))
+            if bookmark.record == nil {
+                context.delete(bookmark)
+            }
+        }
+        save()
     }
 
     private func adopt(_ progress: DeviceProgress, into survivor: BookRecord) {

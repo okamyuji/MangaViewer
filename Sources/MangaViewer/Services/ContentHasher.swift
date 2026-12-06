@@ -37,9 +37,13 @@ enum ContentHasher {
         }
         var lines: [String] = []
         for case let url as URL in enumerator where ImageFileFilter.isPageFile(url) {
-            let relative = String(url.resolvingSymlinksInPath().path.dropFirst(root.count))
-            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            lines.append("\(relative)\t\(size)\n")
+            // The page's own path, not its symlink target's, which may sit outside the book.
+            let directory = url.deletingLastPathComponent().resolvingSymlinksInPath().path + "/"
+            let relative = String((directory + url.lastPathComponent).dropFirst(root.count))
+            // A symlinked page reports the link's own size, which depends on where its target sits.
+            let size = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            // The byte count keeps a name holding a tab or newline from reading as two entries.
+            lines.append("\(relative.utf8.count):\(relative)\t\(size)\n")
         }
         guard !lines.isEmpty else { throw MangaViewerError.extractionFailed("No pages in folder") }
         return lines.sorted().joined()
