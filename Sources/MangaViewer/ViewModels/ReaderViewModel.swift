@@ -24,6 +24,8 @@ final class ReaderViewModel {
     @ObservationIgnored private var openRequestID = 0
     /// Runs once a book is on screen and before its pages open; tests hold an open here to act inside it.
     @ObservationIgnored var beforePagesOpen: @MainActor () async -> Void = {}
+    /// Runs right before an unhashed book's hash is computed, so a test can act while it is computed.
+    @ObservationIgnored var beforeIdentify: @MainActor () async -> Void = {}
     /// Renders the error placeholder for a page; tests replace it to simulate a failed render.
     @ObservationIgnored var renderPlaceholder: @MainActor (AnyView) -> CGImage? = { view in
         let renderer = ImageRenderer(content: view)
@@ -468,6 +470,7 @@ extension ReaderViewModel {
     /// False when a newer open replaced this one while the hash was computed.
     private func identifyIfNeeded(_ book: Book, at url: URL, requestID: Int) async -> Bool {
         guard let metadata, book.contentHash == nil else { return true }
+        await beforeIdentify()
         await identify(book, at: url, metadata: metadata)
         return isCurrentOpen(requestID)
     }

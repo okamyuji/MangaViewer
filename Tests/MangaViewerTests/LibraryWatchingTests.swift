@@ -422,12 +422,16 @@ struct BackfillContentHashTests {
     @Test func backfillSkipsABookDeletedBeforeItsTurn() async throws {
         let container = try ModelContainerFactory.make(inMemory: true)
         let context = container.mainContext
-        let folder = try makeFolderWithSampleBook(pages: 2)
-        let file = folder.appendingPathComponent("sample.cbz")
-        let deleted = Book(title: "deleted", filePath: file.path, type: .cbz, totalPages: 2)
+        let file = try makeFolderWithSampleBook(pages: 2).appendingPathComponent("sample.cbz")
+        let deletedFile = try makeFolderWithSampleBook(pages: 3).appendingPathComponent("sample.cbz")
+        let deleted = Book(title: "deleted", filePath: deletedFile.path, type: .cbz, totalPages: 3)
         let kept = Book(title: "kept", filePath: file.path, type: .cbz, totalPages: 2)
         context.insert(deleted)
         context.insert(kept)
+        // Migrating a tagged book writes a synced record, so a deleted book that backfill touched leaves one.
+        let legacy = MangaViewer.Tag(name: "SF", colorHex: "#000000")
+        context.insert(legacy)
+        deleted.tags = [legacy]
         try context.save()
         context.delete(deleted)
         try context.save()
@@ -439,7 +443,8 @@ struct BackfillContentHashTests {
         await library.backfill([deleted, kept], metadata: metadata)
 
         #expect(try kept.contentHash == (ContentHasher.hash(of: file, type: .cbz)))
-        // A deleted model traps when read, so reaching here shows backfill skipped it.
+        let deletedHash = try ContentHasher.hash(of: deletedFile, type: .cbz)
+        #expect(try context.fetch(FetchDescriptor<BookRecord>()).allSatisfy { $0.contentHash != deletedHash })
     }
 }
 

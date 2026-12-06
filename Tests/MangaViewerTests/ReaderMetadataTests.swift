@@ -96,7 +96,7 @@ struct ReaderMetadataTests {
         reader.closeBook()
     }
 
-    @Test func closingWhileTheHashIsComputedKeepsTheSyncedPosition() async {
+    @Test func closingWhileTheHashIsComputedKeepsTheSyncedPosition() async throws {
         book.contentHash = nil
         let other = DeviceProgress()
         other.deviceID = "elsewhere"
@@ -106,15 +106,23 @@ struct ReaderMetadataTests {
         other.record = metadata.record(for: hash)
         let reader = makeReader()
 
+        let gate = IdentifyGate()
+        reader.beforeIdentify = { await gate.hold() }
+
         let opening = Task { await reader.openBook(book, modelContext: context, metadata: metadata) }
-        await Task.yield()
+        for _ in 0 ..< 250 where !gate.reached {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(gate.reached)
+        #expect(book.contentHash == nil)
         reader.closeBook()
+        gate.release()
         await opening.value
 
         #expect(metadata.progress(for: hash)?.currentPage == 4)
     }
 
-    @Test func pagesAreCountedOnlyAfterTheBookIsIdentified() async throws {
+    @Test func pagesAreCountedOnlyAfterTheBookIsIdentified() async {
         book.contentHash = nil
         let reader = makeReader()
 
@@ -190,5 +198,23 @@ struct ReaderMetadataTests {
         #expect(book.progress == nil)
         #expect(metadata.progress(for: hash)?.currentPage == 5)
         reader.closeBook()
+    }
+}
+
+/// Holds the reader just before it computes a book's hash, until `release` runs.
+@MainActor
+final class IdentifyGate {
+    private(set) var reached = false
+    private let (released, continuation) = AsyncStream<Void>.makeStream()
+
+    func hold() async {
+        reached = true
+        for await _ in released {
+            break
+        }
+    }
+
+    func release() {
+        continuation.yield()
     }
 }
