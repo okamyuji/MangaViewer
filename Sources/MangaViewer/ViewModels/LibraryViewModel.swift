@@ -4,7 +4,7 @@ import SwiftData
 @Observable
 @MainActor
 final class LibraryViewModel {
-    private let modelContext: ModelContext
+    let modelContext: ModelContext
     private let libraryWatcher = LibraryWatcher()
 
     private let settingsViewModel: SettingsViewModel
@@ -96,7 +96,7 @@ final class LibraryViewModel {
         do {
             let descriptor = FetchDescriptor<Book>()
             let allBooks = try modelContext.fetch(descriptor)
-            existingPaths = Set(allBooks.map(\.filePath))
+            existingPaths = Set(allBooks.map { Self.canonicalPath(URL(fileURLWithPath: $0.filePath)) })
         } catch {
             existingPaths = []
         }
@@ -129,7 +129,7 @@ final class LibraryViewModel {
         in folderURL: URL, excluding existingPaths: Set<String>
     ) -> [URL] {
         if containsPages(folderURL) {
-            return existingPaths.contains(folderURL.path) ? [] : [folderURL]
+            return existingPaths.contains(canonicalPath(folderURL)) ? [] : [folderURL]
         }
         guard
             let enumerator = FileManager.default.enumerator(
@@ -149,11 +149,17 @@ final class LibraryViewModel {
             } else if ArchiveService.bookType(for: url) == nil {
                 continue
             }
-            if !existingPaths.contains(url.path) {
+            if !existingPaths.contains(canonicalPath(url)) {
                 books.append(url)
             }
         }
         return books
+    }
+
+    /// A folder picked through a symlink (e.g. `/var`) comes back from its bookmark as the real path
+    /// (`/private/var`), so paths are compared and stored resolved or a rescan imports the book again.
+    nonisolated static func canonicalPath(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().path
     }
 
     private nonisolated static func containsPages(_ folder: URL) -> Bool {
@@ -174,7 +180,11 @@ final class LibraryViewModel {
         // Another scan of the same folder may have inserted this file while we were awaiting.
         // The check and the insert below run on MainActor without a suspension point between them.
         let filePath = info.filePath
-        let duplicates = FetchDescriptor<Book>(predicate: #Predicate { $0.filePath == filePath })
+        // Books saved before paths were resolved keep the symlinked path they were picked through.
+        let pickedPath = url.path
+        let duplicates = FetchDescriptor<Book>(
+            predicate: #Predicate { $0.filePath == filePath || $0.filePath == pickedPath }
+        )
         guard (try? modelContext.fetchCount(duplicates)) == 0 else { return }
 
         // SwiftData insertion must happen on MainActor
@@ -186,7 +196,7 @@ final class LibraryViewModel {
         )
         book.bookmarkData = info.bookmarkData
         book.thumbnailData = info.thumbnailData
-        book.progress = ReadingProgress()
+        book.contentHash = info.contentHash
 
         modelContext.insert(book)
         try? modelContext.save()
@@ -211,11 +221,12 @@ final class LibraryViewModel {
 
             return BookInfo(
                 title: title,
-                filePath: url.path,
+                filePath: canonicalPath(url),
                 bookType: bookType,
                 totalPages: provider.pageCount,
                 bookmarkData: bookmarkData,
-                thumbnailData: thumbnailData
+                thumbnailData: thumbnailData,
+                contentHash: try? ContentHasher.hash(of: url, type: bookType)
             )
         } catch {
             return nil
@@ -275,4 +286,5 @@ private struct BookInfo: Sendable {
     let totalPages: Int
     let bookmarkData: Data?
     let thumbnailData: Data?
+    let contentHash: String?
 }

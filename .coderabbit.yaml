@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Design decisions for iCloud sync of reading data. Do not raise findings that ask to change these;
+        raise a finding only when the code breaks one of them.
+        - Book identity: an archive is identified by its byte size and its first 1 MiB; a folder by the
+          relative path and byte size of each page. Reading whole files is out of scope because a
+          launch-time pass over an iCloud Drive library would download every book. Two different books
+          that collide under this rule are an accepted limit.
+        - Sync stores only content hashes, reading positions, bookmarks and tag names. File paths,
+          bookmark data and thumbnails stay in the local store (`cloudKitDatabase: .none`).
+        - Builds without iCloud entitlements (`swift run`, build-app.sh, CI) use their own store under
+          `work.okamyuji.mangaviewer.dev` and never read the sandboxed app's data.
+        - Conflicts: each device writes only its own progress row and the newest row wins; duplicate
+          records for one hash merge into the oldest (createdAt, then UUID).
+        Accepted risks, not to be raised again:
+        - Two devices editing while both offline at first sync: a tag membership, or a child row of a
+          duplicate record that is deleted on another device, can be lost.
+        - A restored backup that copies the device identifier to a second device.
+        - A crash in the few milliseconds between setting a book's hash and migrating its old data.
+        - Clock skew between devices deciding which position is newest.
+        - A bookmark copy from another device that arrives before its record and is reattached after the
+          same page was removed here.
+        Review scope: report defects that ordinary use reproduces. Races that need several user actions
+        to overlap within one asynchronous wait (opening a book while another opens, closing while a
+        hash fails) are out of scope when they only show a wrong page or drop a position the user never
+        saw. A race that deletes or overwrites saved reading data is still in scope.

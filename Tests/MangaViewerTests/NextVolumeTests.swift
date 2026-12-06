@@ -55,15 +55,14 @@ struct NextVolumeSelectionTests {
 @MainActor
 @Suite("Reader next volume Tests", .serialized)
 struct ReaderNextVolumeTests {
+    /// A context does not keep its container alive, and SwiftData traps once the container is gone.
+    private let container: ModelContainer
     private let context: ModelContext
     private let first: Book
     private let second: Book
 
     init() throws {
-        let schema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
-        let container = try ModelContainer(
-            for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
-        )
+        container = try ModelContainerFactory.make(inMemory: true)
         context = ModelContext(container)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -102,7 +101,8 @@ struct ReaderNextVolumeTests {
         progress.currentPage = 2
         second.progress = progress
         let reader = makeIsolatedReader()
-        await reader.openBook(first, modelContext: context, startPage: 3)
+        let metadata = MetadataStore(context: context, deviceID: "here")
+        await reader.openBook(first, modelContext: context, metadata: metadata, startPage: 3)
         #expect(reader.canGoForward)
 
         reader.nextPage()
@@ -111,8 +111,9 @@ struct ReaderNextVolumeTests {
         #expect(reader.currentBook === second)
         #expect(reader.currentPage == 0)
         #expect(reader.totalPages == 3)
-        #expect(first.progress?.currentPage == 3)
-        #expect(first.progress?.isCompleted == true)
+        let firstProgress = first.contentHash.flatMap { metadata.progress(for: $0) }
+        #expect(firstProgress?.currentPage == 3)
+        #expect(firstProgress?.isCompleted == true)
         reader.closeBook()
     }
 
@@ -265,5 +266,21 @@ struct ReaderNextVolumeTests {
         try await Task.sleep(for: .milliseconds(200))
 
         #expect(reader.currentBook == nil)
+    }
+}
+
+struct NextVolumeSymlinkTests {
+    @Test func booksStoredUnderSymlinkedAndRealFolderPathsAreSiblings() throws {
+        let temp = FileManager.default.temporaryDirectory
+        let real = temp.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = temp.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let firstPath = link.appendingPathComponent("Vol 1.cbz").path
+        let secondPath = real.appendingPathComponent("Vol 2.cbz").path
+        let first = Book(title: "Vol 1", filePath: firstPath, type: .cbz, totalPages: 1)
+        let second = Book(title: "Vol 2", filePath: secondPath, type: .cbz, totalPages: 1)
+
+        #expect(Book.nextVolume(after: first, in: [first, second]) === second)
     }
 }

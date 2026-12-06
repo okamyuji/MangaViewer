@@ -39,7 +39,8 @@ macOSとiPad向けのSwiftUI製漫画ビューワーアプリケーションで�
 - フォルダ監視による自動検知（macOSはDispatchSource、iPadは起動時、フォルダの追加時、引き下げ操作で読み直し）。「本を追加」で選んだフォルダも監視フォルダに登録します
 - サイドバーのサムネイル付き一覧
 - 既読管理
-- タグ付け
+- タグの作成とタグでの絞り込み
+- iCloud同期（読書位置、しおり、タグが対象で、漫画のファイルとサムネイルは同期しない）
 - 検索・ソート
 - Finderからのダブルクリック / ドラッグ＆ドロップ対応
 
@@ -152,44 +153,57 @@ MangaViewer/
 
 ## データモデル
 
+データは2つのストアに分かれます。端末内のストアはファイルの場所とアクセス許可を持ち、同期しません。同期ストアはiCloudの非公開データベースに置き、読書位置としおりとタグを持ちます。2つは本の中身から計算した`contentHash`で結び付けるので、ファイル名や置き場所が端末ごとに違っても同じ本と判定できます。
+
 ```mermaid
 erDiagram
-    Book ||--o| ReadingProgress : has
-    Book ||--o{ Bookmark : has
-    Book }o--o{ Tag : has
-
     Book {
         UUID id PK
         String title
         String filePath
         Data thumbnailData
         Data bookmarkData
+        String contentHash
         Date addedAt
         Date lastOpenedAt
         Int totalPages
         BookType type
     }
 
-    ReadingProgress {
-        UUID id PK
-        Int currentPage
-        Date updatedAt
-        Bool isCompleted
+    BookRecord ||--o{ DeviceProgress : has
+    BookRecord ||--o{ SyncedBookmark : has
+    BookRecord }o--o{ SyncedTag : has
+
+    BookRecord {
+        UUID id
+        Date createdAt
+        String contentHash
     }
 
-    Bookmark {
-        UUID id PK
+    DeviceProgress {
+        String deviceID
+        Int currentPage
+        Bool isCompleted
+        Date updatedAt
+    }
+
+    SyncedBookmark {
         Int pageNumber
         String note
         Date createdAt
     }
 
-    Tag {
-        UUID id PK
+    SyncedTag {
+        UUID id
         String name
         String colorHex
+        Date createdAt
     }
 ```
+
+- `Book`は端末内のストアに置きます。`ReadingProgress`、`Bookmark`、`Tag`は同期前の版のデータで、本の`contentHash`が決まった時点で同期ストアへ移します。
+- 読書位置は端末ごとに`DeviceProgress`を持ち、`updatedAt`が最新の値を使います。
+- 2台で同じ本の`BookRecord`ができた場合は、`createdAt`が最古の記録に統合します。
 
 ## セットアップ
 
@@ -227,7 +241,19 @@ xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer-iPad -configuratio
 xcrun devicectl device install app --device <識別子> build/ipad/Build/Products/Release-iphoneos/MangaViewer.app
 ```
 
-本は「ファイル」アプリの場所をそのまま参照します。ライブラリと読書の進み具合は端末ごとに保存され、macOS版とは同期しません。
+本は「ファイル」アプリの場所をそのまま参照します。本棚（取り込んだ本の一覧）は端末ごとの保存で、読書位置、しおり、タグはiCloudでmacOS版と同期します。
+
+### iCloud同期の準備
+
+1. 開発者アカウントでiCloudコンテナ`iCloud.work.okamyuji.mangaviewer`を作ります。自分のチームでビルドするときは、自分のチームのコンテナIDを作ります。そのIDを`MangaViewer.entitlements`、`MangaViewer-iPad.entitlements`、`ModelContainerFactory.containerID`の3か所に書きます。
+2. `Local.xcconfig`に自分の`DEVELOPMENT_TEAM`を書き、XcodeでmacOS版とiPad版をビルドします。
+3. Debugビルドを起動引数`-InitializeCloudKitSchema`付きで一度起動し、開発環境にCloudKitのスキーマを作ります。アプリがまだ書いていない項目もこの手順で作られます。
+4. 最初に本番へ反映する前に、レコード型と項目の名前と型を見直します。
+5. CloudKit Consoleでスキーマを本番環境へ反映します。反映を忘れると配布した版で同期が動かないので、リリースの前に必ず行います。
+
+本番に反映したスキーマで許される変更は項目の追加だけで、項目の削除、名前の変更、型の変更はできません。
+
+`swift run`と`scripts/build-app.sh`で作る版はentitlementsを持たないため、同期の対象外です。この版は端末内のストアを`~/Library/Application Support/work.okamyuji.mangaviewer.dev/`に置き、サンドボックス版のデータには触れません。
 
 ### Xcodeプロジェクト生成
 
@@ -407,11 +433,11 @@ macOSでは設定ウィンドウ、iPadではサイドバーの歯車ボタン�
 
 ## 画像キャッシュ戦略
 
-- **実装**: NSCache + ImageCacheActor（Swift Concurrency対応）
-- **最大容量**: 50枚 or 500MB
-- **先読み**: 現在ページの前後3ページ
-- **優先度**: 現在ページ > 次ページ > 前ページ > ...
-- **世代管理**: ブック切替時にキャッシュを無効化
+- 実装 NSCache + ImageCacheActor（Swift Concurrency対応）
+- 最大容量 50枚または500MBで、先に達した上限で古い画像を追い出す
+- 先読み 現在ページの前後3ページ
+- 優先度 現在ページ > 次ページ > 前ページ > ...
+- 世代管理 ブック切替時にキャッシュを無効化
 
 ## 画像フィルタ
 

@@ -209,7 +209,9 @@ struct ReaderToolbar: View {
             .help(
                 viewModel.canBookmark
                     ? (viewModel.hasBookmarkOnCurrentPage ? "Remove Bookmark (B)" : "Add Bookmark (B)")
-                    : "Bookmarks unavailable for direct opens"
+                    : viewModel.currentBook == nil
+                    ? "Bookmarks unavailable for direct opens"
+                    : "Bookmarks unavailable until this book is identified"
             )
 
             if viewModel.canBookmark {

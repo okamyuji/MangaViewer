@@ -30,7 +30,8 @@ jobs:
           BUNDLE_FROZEN: "true"
       - run: brew install xcodegen swiftlint swiftformat
       # Local.xcconfig は手元の署名チームを書く gitignore 対象のファイル。CI では署名しない
-      - run: printf 'DEVELOPMENT_TEAM =\n' > Local.xcconfig
+      # iCloud の entitlements は署名チームがないとビルドできないので、CI では iCloud なしでビルドする
+      - run: printf 'DEVELOPMENT_TEAM =\nMANGAVIEWER_ENTITLEMENTS = MangaViewer-CI.entitlements\nMANGAVIEWER_EXTRA_CONDITIONS = NO_CLOUDKIT\n' > Local.xcconfig
       # macOS UI tests drive the app, which needs automation mode without an authentication prompt
       - run: sudo automationmodetool enable-automationmode-without-authentication
       - run: bundle exec fastlane ci

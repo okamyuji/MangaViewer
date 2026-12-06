@@ -9,6 +9,7 @@ struct MangaViewerApp: App {
     @State private var appState = AppState.shared
     /// One library for every window, so a second window does not rescan and re-import the same folders
     @State private var library: LibraryViewModel
+    @State private var metadata: MetadataStore
     private let sharedModelContainer: ModelContainer
 
     init() {
@@ -18,24 +19,39 @@ struct MangaViewerApp: App {
         _library = State(initialValue: LibraryViewModel(
             modelContext: container.mainContext, startWatching: !AppEnvironment.isRunningUnitTests
         ))
+        let metadata = MetadataStore(
+            context: container.mainContext, deviceID: DeviceIdentity.current(store: AppEnvironment.settingsStore)
+        )
+        _metadata = State(initialValue: metadata)
     }
 
     private static func makeModelContainer() -> ModelContainer {
-        let schema = Schema([
-            Book.self,
-            ReadingProgress.self,
-            Bookmark.self,
-            Tag.self
-        ])
-        let modelConfiguration = ModelConfiguration(
-            schema: schema, isStoredInMemoryOnly: AppEnvironment.isRunningUnitTests || AppEnvironment.isRunningUITests
-        )
-
+        CloudKitSchema.initializeIfRequested()
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            return try ModelContainerFactory.make(
+                inMemory: AppEnvironment.isRunningUnitTests || AppEnvironment.isRunningUITests
+            )
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
+    }
+
+    /// The notification also fires on this app's own saves (every page turn) and on a private thread,
+    /// so a burst collapses into one merge on the main thread.
+    private static let storeChanges = NotificationCenter.default
+        .publisher(for: .NSPersistentStoreRemoteChange)
+        .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
+
+    /// Every window runs its `.task`, but the library-wide pass only needs to run once per launch.
+    @MainActor private static var syncedDataPrepared = false
+
+    @MainActor
+    private func prepareSyncedData() async {
+        guard !AppEnvironment.isRunningUnitTests, !Self.syncedDataPrepared else { return }
+        Self.syncedDataPrepared = true
+        LegacyMigrator.migrateTags(context: sharedModelContainer.mainContext, store: metadata)
+        metadata.deduplicate()
+        await library.backfillContentHashes(metadata: metadata)
     }
 
     var body: some Scene {
@@ -43,6 +59,12 @@ struct MangaViewerApp: App {
             ContentView()
                 .environment(appState)
                 .environment(library)
+                .environment(metadata)
+                .task { await prepareSyncedData() }
+                .onReceive(Self.storeChanges) { _ in
+                    // Two devices can each create a record for the same book while offline.
+                    metadata.deduplicate()
+                }
                 .onOpenURL { url in
                     appState.openFile(url)
                 }

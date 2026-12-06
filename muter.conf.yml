@@ -1,0 +1,7 @@
+executable: /usr/bin/swift
+arguments:
+  - test
+exclude: []
+excludeCalls: []
+coverageThreshold: 0
+mutationTestTimeout: 600

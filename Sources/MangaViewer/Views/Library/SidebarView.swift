@@ -6,7 +6,9 @@ struct SidebarView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(LibraryViewModel.self) private var library: LibraryViewModel?
     @Query(sort: \Book.title) private var books: [Book]
-    @Query(sort: \Tag.name) private var tags: [Tag]
+    @Environment(MetadataStore.self) private var metadata: MetadataStore?
+    @Query(sort: \SyncedTag.name) private var tags: [SyncedTag]
+    @Query private var records: [BookRecord]
 
     @Binding var columnVisibility: NavigationSplitViewVisibility
 
@@ -25,7 +27,7 @@ struct SidebarView: View {
     @State private var navigationBook: Book?
     @State private var readerBook: Book?
     @State private var showAddTagSheet = false
-    @State private var selectedTag: Tag?
+    @State private var selectedTag: SyncedTag?
     @State private var showImporter = false
     @State private var showSettings = false
     #if os(iOS)
@@ -42,7 +44,7 @@ struct SidebarView: View {
         }
 
         if let tag = selectedTag {
-            result = result.filter { $0.tags.contains { $0.id == tag.id } }
+            result = Book.tagged(tag, in: result)
         }
 
         switch sortOrder {
@@ -79,11 +81,17 @@ struct SidebarView: View {
             .padding(.vertical, 8)
 
             List(selection: $selection) {
+                // Built once per update, not once per row: every row would otherwise scan every record.
+                let latest = MetadataStore.latestProgress(in: records)
                 // Library Section with books
                 Section("Library") {
                     ForEach(filteredBooks) { book in
-                        BookRow(book: book)
-                            .tag(book)
+                        // A book not yet hashed still has its position in the old store.
+                        BookRow(
+                            book: book,
+                            page: book.contentHash.flatMap { latest[$0]?.currentPage } ?? book.progress?.currentPage
+                        )
+                        .tag(book)
                     }
                 }
 
@@ -286,20 +294,21 @@ struct SidebarView: View {
         try? modelContext.save()
     }
 
-    private func deleteTag(_ tag: Tag) {
-        modelContext.delete(tag)
-        try? modelContext.save()
+    private func deleteTag(_ tag: SyncedTag) {
+        if selectedTag?.id == tag.id {
+            selectedTag = nil
+        }
+        metadata?.deleteTag(tag)
     }
 
     private func addTag(name: String, colorHex: String) {
-        let tag = Tag(name: name, colorHex: colorHex)
-        modelContext.insert(tag)
-        try? modelContext.save()
+        _ = metadata?.addTag(name: name, colorHex: colorHex)
     }
 }
 
 struct BookRow: View {
     let book: Book
+    let page: Int?
 
     var body: some View {
         // A row leaving the list (on iPad, when select mode ends with the delete) is drawn once more with
@@ -335,8 +344,8 @@ struct BookRow: View {
                     .font(.subheadline)
                     .lineLimit(2)
 
-                if let progress = book.progress {
-                    Text("\(progress.currentPage + 1) / \(book.totalPages)")
+                if let page {
+                    Text("\(page + 1) / \(book.totalPages)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -352,5 +361,8 @@ struct BookRow: View {
     } detail: {
         Text("Detail")
     }
-    .modelContainer(for: [Book.self, Tag.self], inMemory: true)
+    .modelContainer(
+        for: [Book.self, BookRecord.self, DeviceProgress.self, SyncedBookmark.self, SyncedTag.self],
+        inMemory: true
+    )
 }
