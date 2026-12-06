@@ -373,7 +373,8 @@ struct BackfillContentHashTests {
         let file = folder.appendingPathComponent("sample.cbz")
         let reachable = Book(title: "here", filePath: file.path, type: .cbz, totalPages: 2)
         reachable.progress = ReadingProgress(currentPage: 1)
-        let missing = Book(title: "gone", filePath: folder.appendingPathComponent("gone.cbz").path, type: .cbz, totalPages: 2)
+        let gonePath = folder.appendingPathComponent("gone.cbz").path
+        let missing = Book(title: "gone", filePath: gonePath, type: .cbz, totalPages: 2)
         missing.progress = ReadingProgress(currentPage: 1)
         context.insert(reachable)
         context.insert(missing)

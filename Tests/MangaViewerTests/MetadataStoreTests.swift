@@ -3,7 +3,6 @@ import SwiftData
 import Testing
 @testable import MangaViewer
 
-
 @MainActor
 private func insertRecord(
     _ context: ModelContext, hash: String, createdAt: Date, id: UUID = UUID()
@@ -59,7 +58,7 @@ struct MetadataStoreTests {
         #expect(try context.fetch(FetchDescriptor<BookRecord>()).count == 1)
     }
 
-    @Test func saveProgressWritesOnlyOwnDevice() throws {
+    @Test func saveProgressWritesOnlyOwnDevice() {
         let (store, context) = makeStore(device: "A")
         let record = store.record(for: "v1:a")
         insertProgress(context, to: record, device: "B", page: 30, at: t0)
@@ -73,7 +72,7 @@ struct MetadataStoreTests {
         #expect(rows.map(\.isCompleted) == [true, false])
     }
 
-    @Test func progressReturnsNewestAcrossDevices() throws {
+    @Test func progressReturnsNewestAcrossDevices() {
         let (store, context) = makeStore(device: "A")
         let record = store.record(for: "v1:a")
         insertProgress(context, to: record, device: "A", page: 10, at: t0)
@@ -81,7 +80,7 @@ struct MetadataStoreTests {
         #expect(store.progress(for: "v1:a")?.currentPage == 20)
     }
 
-    @Test func progressIsNilWithoutRecord() throws {
+    @Test func progressIsNilWithoutRecord() {
         let (store, _) = makeStore()
         #expect(store.progress(for: "v1:none") == nil)
     }
@@ -140,7 +139,7 @@ struct MetadataStoreTests {
         #expect(try context.fetch(FetchDescriptor<BookRecord>()).count == 2)
     }
 
-    @Test func dedupMergesTagsByNameAndMovesRecords() throws {
+    @Test func dedupMergesTagsByNameAndMovesRecords() {
         let (store, context) = makeStore()
         let record = insertRecord(context, hash: "v1:a", createdAt: t0)
         let keep = SyncedTag()
@@ -176,7 +175,48 @@ struct MetadataStoreTests {
         #expect(survivor.tags?.count == 2)
     }
 
-    @Test func addBookmarkRejectsDuplicatePage() throws {
+    @Test func dedupKeepsBookmarksOnDifferentPages() {
+        let (store, context) = makeStore()
+        let older = insertRecord(context, hash: "v1:a", createdAt: t0)
+        let newer = insertRecord(context, hash: "v1:a", createdAt: t0.addingTimeInterval(5))
+        insertBookmark(context, to: older, page: 3, createdAt: t0.addingTimeInterval(9))
+        insertBookmark(context, to: newer, page: 8, createdAt: t0)
+
+        store.deduplicate()
+
+        #expect(store.bookmarks(for: "v1:a").map(\.pageNumber) == [3, 8])
+    }
+
+    @Test func tagsMergesDuplicatesBeforeReturning() throws {
+        let (store, context) = makeStore()
+        for offset in [0.0, 1.0] {
+            let tag = SyncedTag()
+            tag.name = "SF"
+            tag.createdAt = t0.addingTimeInterval(offset)
+            context.insert(tag)
+        }
+
+        #expect(store.tags().map(\.name) == ["SF"])
+        #expect(try context.fetch(FetchDescriptor<SyncedTag>()).count == 1)
+    }
+
+    @Test func changesAreSavedForOtherContexts() throws {
+        let (store, _) = makeStore()
+        _ = store.record(for: "v1:created")
+        let fresh = { ModelContext(container) }
+        #expect(try fresh().fetch(FetchDescriptor<BookRecord>()).map(\.contentHash) == ["v1:created"])
+
+        store.saveProgress(hash: "v1:created", page: 4, completed: false, at: t0)
+        #expect(try fresh().fetch(FetchDescriptor<DeviceProgress>()).map(\.currentPage) == [4])
+
+        let kept = store.addTag(name: "kept", colorHex: "#000000")
+        let dropped = store.addTag(name: "dropped", colorHex: "#000000")
+        #expect(try fresh().fetch(FetchDescriptor<SyncedTag>()).count == 2)
+        store.deleteTag(dropped)
+        #expect(try fresh().fetch(FetchDescriptor<SyncedTag>()).map(\.name) == [kept.name])
+    }
+
+    @Test func addBookmarkRejectsDuplicatePage() {
         let (store, _) = makeStore()
         #expect(store.addBookmark(hash: "v1:a", page: 4, note: nil))
         #expect(!store.addBookmark(hash: "v1:a", page: 4, note: "again"))
@@ -191,7 +231,7 @@ struct MetadataStoreTests {
         #expect(store.bookmarks(for: "v1:a").isEmpty)
     }
 
-    @Test func tagsAreSortedByName() throws {
+    @Test func tagsAreSortedByName() {
         let (store, _) = makeStore()
         _ = store.addTag(name: "b", colorHex: "#000000")
         _ = store.addTag(name: "a", colorHex: "#FFFFFF")

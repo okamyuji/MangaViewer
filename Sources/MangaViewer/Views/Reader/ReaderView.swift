@@ -4,6 +4,7 @@ import SwiftUI
 struct ReaderView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(MetadataStore.self) private var metadata: MetadataStore?
     @State private var viewModel = ReaderViewModel()
     #if os(iOS)
         @FocusState private var isFocused: Bool
@@ -94,7 +95,7 @@ struct ReaderView: View {
             // .task is cancelled when the reader disappears, so a book that finishes opening after that is dropped
             .task {
                 if let book {
-                    await viewModel.openBook(book, modelContext: modelContext)
+                    await viewModel.openBook(book, modelContext: modelContext, metadata: metadata)
                 } else if let provider, let title = bookTitle {
                     await viewModel.openProvider(provider, title: title)
                 }

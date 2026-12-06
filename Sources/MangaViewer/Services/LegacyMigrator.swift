@@ -27,7 +27,9 @@ enum LegacyMigrator {
             context.delete(progress)
         }
         for bookmark in book.bookmarks {
-            store.importBookmark(hash: hash, page: bookmark.pageNumber, note: bookmark.note, createdAt: bookmark.createdAt)
+            store.importBookmark(
+                hash: hash, page: bookmark.pageNumber, note: bookmark.note, createdAt: bookmark.createdAt
+            )
             context.delete(bookmark)
         }
         book.bookmarks = []

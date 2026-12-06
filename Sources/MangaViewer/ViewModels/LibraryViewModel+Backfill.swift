@@ -5,7 +5,8 @@ extension LibraryViewModel {
     /// Books imported before sync have no content hash, so their reading data cannot move yet.
     /// Books whose files cannot be reached now are skipped and retried on the next launch.
     func backfillContentHashes(metadata: MetadataStore) async {
-        let pending = (try? modelContext.fetch(FetchDescriptor<Book>(predicate: #Predicate { $0.contentHash == nil }))) ?? []
+        let unhashed = FetchDescriptor<Book>(predicate: #Predicate { $0.contentHash == nil })
+        let pending = (try? modelContext.fetch(unhashed)) ?? []
         for book in pending {
             guard let hash = await Self.hashReachableFile(of: book) else { continue }
             book.contentHash = hash

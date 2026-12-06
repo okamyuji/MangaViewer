@@ -24,7 +24,9 @@ struct ModelContainerFactoryTests {
         let url = dir.appendingPathComponent("default.store")
         do {
             let oldSchema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
-            let old = try ModelContainer(for: oldSchema, configurations: [ModelConfiguration(schema: oldSchema, url: url)])
+            let old = try ModelContainer(
+                for: oldSchema, configurations: [ModelConfiguration(schema: oldSchema, url: url)]
+            )
             let book = Book(title: "kept", filePath: "/old", type: .cbz, totalPages: 3)
             book.progress = ReadingProgress(currentPage: 2)
             old.mainContext.insert(book)

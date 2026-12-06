@@ -60,11 +60,7 @@ struct ReaderNextVolumeTests {
     private let second: Book
 
     init() throws {
-        let schema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
-        let container = try ModelContainer(
-            for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
-        )
-        context = ModelContext(container)
+        context = try ModelContext(ModelContainerFactory.make(inMemory: true))
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let firstURL = folder.appendingPathComponent("Vol 9.cbz")
@@ -102,7 +98,8 @@ struct ReaderNextVolumeTests {
         progress.currentPage = 2
         second.progress = progress
         let reader = makeIsolatedReader()
-        await reader.openBook(first, modelContext: context, startPage: 3)
+        let metadata = MetadataStore(context: context, deviceID: "here")
+        await reader.openBook(first, modelContext: context, metadata: metadata, startPage: 3)
         #expect(reader.canGoForward)
 
         reader.nextPage()
@@ -111,8 +108,9 @@ struct ReaderNextVolumeTests {
         #expect(reader.currentBook === second)
         #expect(reader.currentPage == 0)
         #expect(reader.totalPages == 3)
-        #expect(first.progress?.currentPage == 3)
-        #expect(first.progress?.isCompleted == true)
+        let firstProgress = first.contentHash.flatMap { metadata.progress(for: $0) }
+        #expect(firstProgress?.currentPage == 3)
+        #expect(firstProgress?.isCompleted == true)
         reader.closeBook()
     }
 

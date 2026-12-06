@@ -47,7 +47,7 @@ final class ReaderViewModel {
     }
 
     var hasBookmarkOnCurrentPage: Bool {
-        currentBook?.bookmarks.contains { $0.pageNumber == currentPage } ?? false
+        sortedBookmarks.contains { $0.pageNumber == currentPage }
     }
 
     /// Whether the current spread display is showing a single wide (landscape) page
@@ -60,6 +60,7 @@ final class ReaderViewModel {
     private var provider: PageProvider?
     private let imageCache = ImageCache()
     private var modelContext: ModelContext?
+    private var metadata: MetadataStore?
 
     private var accessingURL: URL?
     private var loadingTask: Task<Void, Never>?
@@ -71,7 +72,11 @@ final class ReaderViewModel {
         zoomMode = settings.zoomMode
     }
 
-    func openBook(_ book: Book, modelContext: ModelContext, startPage: Int? = nil) async {
+    /// `metadata` is the app's shared store; without one (tests that do not look at reading data) the
+    /// reader keeps its own under a fixed device id rather than touching the app's settings.
+    func openBook(
+        _ book: Book, modelContext: ModelContext, metadata: MetadataStore? = nil, startPage: Int? = nil
+    ) async {
         openRequestID += 1
         let requestID = openRequestID
         loadingTask?.cancel()
@@ -90,8 +95,10 @@ final class ReaderViewModel {
         await imageCache.clear()
         guard isCurrentOpen(requestID) else { return }
         self.modelContext = modelContext
+        let metadata = metadata ?? MetadataStore(context: modelContext, deviceID: "reader")
+        self.metadata = metadata
         currentBook = book
-        currentPage = startPage ?? book.progress?.currentPage ?? 0
+        currentPage = startPage ?? savedPage(of: book, in: metadata)
         isLoading = true
         errorMessage = nil
         await beforePagesOpen()
@@ -116,6 +123,7 @@ final class ReaderViewModel {
             }
             provider = opened
             totalPages = provider?.pageCount ?? 0
+            await identify(book, at: url, metadata: metadata)
 
             if totalPages == 0 {
                 provider?.close()
@@ -235,7 +243,7 @@ final class ReaderViewModel {
             nextVolume = findNextVolume()
             if let next = nextVolume {
                 volumeTask?.cancel()
-                volumeTask = Task { await openBook(next, modelContext: modelContext, startPage: 0) }
+                volumeTask = Task { await openBook(next, modelContext: modelContext, metadata: metadata, startPage: 0) }
                 return
             }
         }
@@ -289,14 +297,15 @@ final class ReaderViewModel {
         isFullScreen.toggle()
     }
 
-    var sortedBookmarks: [Bookmark] {
-        currentBook?.bookmarks.sorted { $0.pageNumber < $1.pageNumber } ?? []
+    var sortedBookmarks: [SyncedBookmark] {
+        guard let hash = currentBook?.contentHash, let metadata else { return [] }
+        return metadata.bookmarks(for: hash)
     }
 
     func toggleBookmark() {
-        guard let book = currentBook else { return }
+        guard currentBook != nil else { return }
 
-        if let existing = book.bookmarks.first(where: { $0.pageNumber == currentPage }) {
+        if let existing = sortedBookmarks.first(where: { $0.pageNumber == currentPage }) {
             removeBookmark(existing)
             showToast("Bookmark removed")
         } else {
@@ -306,28 +315,15 @@ final class ReaderViewModel {
     }
 
     func addBookmark(note: String? = nil) {
-        guard let book = currentBook else { return }
-
-        if book.bookmarks.contains(where: { $0.pageNumber == currentPage }) {
-            return
-        }
-
-        let bookmark = Bookmark(pageNumber: currentPage, note: note)
-        book.bookmarks.append(bookmark)
-        try? modelContext?.save()
+        guard let hash = currentBook?.contentHash, let metadata else { return }
+        _ = metadata.addBookmark(hash: hash, page: currentPage, note: note)
     }
 
-    func removeBookmark(_ bookmark: Bookmark) {
-        guard let book = currentBook,
-              let index = book.bookmarks.firstIndex(where: { $0.id == bookmark.id })
-        else {
-            return
-        }
-        book.bookmarks.remove(at: index)
-        try? modelContext?.save()
+    func removeBookmark(_ bookmark: SyncedBookmark) {
+        metadata?.removeBookmark(bookmark)
     }
 
-    func goToBookmark(_ bookmark: Bookmark) {
+    func goToBookmark(_ bookmark: SyncedBookmark) {
         goToPage(bookmark.pageNumber)
     }
 
@@ -444,16 +440,38 @@ final class ReaderViewModel {
 extension ReaderViewModel {
     private func saveProgress() {
         guard let book = currentBook, totalPages > 0 else { return }
+        let completed = currentPage + currentStep >= totalPages
+        if let hash = book.contentHash, let metadata {
+            metadata.saveProgress(hash: hash, page: currentPage, completed: completed)
+            return
+        }
 
+        // Without a hash (the file could not be read) the old store keeps it until the hash is known.
         if book.progress == nil {
             book.progress = ReadingProgress()
         }
 
         book.progress?.currentPage = currentPage
         book.progress?.updatedAt = Date()
-        book.progress?.isCompleted = currentPage + currentStep >= totalPages
+        book.progress?.isCompleted = completed
 
         try? modelContext?.save()
+    }
+
+    /// Before its hash is known a book's position is still in the old store.
+    private func savedPage(of book: Book, in metadata: MetadataStore) -> Int {
+        book.contentHash.flatMap { metadata.progress(for: $0)?.currentPage } ?? book.progress?.currentPage ?? 0
+    }
+
+    /// Books imported before sync, or skipped at launch while only in iCloud, get their hash once
+    /// the file is open, and their old reading data moves to the synced store then.
+    private func identify(_ book: Book, at url: URL, metadata: MetadataStore) async {
+        guard book.contentHash == nil, let modelContext else { return }
+        let type = book.type
+        guard let hash = await Task.detached(operation: { try? ContentHasher.hash(of: url, type: type) }).value
+        else { return }
+        book.contentHash = hash
+        LegacyMigrator.migrate(book: book, context: modelContext, store: metadata)
     }
 
     private func findNextVolume() -> Book? {

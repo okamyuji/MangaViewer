@@ -6,7 +6,9 @@ struct SidebarView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(LibraryViewModel.self) private var library: LibraryViewModel?
     @Query(sort: \Book.title) private var books: [Book]
-    @Query(sort: \Tag.name) private var tags: [Tag]
+    @Environment(MetadataStore.self) private var metadata: MetadataStore?
+    @Query(sort: \SyncedTag.name) private var tags: [SyncedTag]
+    @Query private var records: [BookRecord]
 
     @Binding var columnVisibility: NavigationSplitViewVisibility
 
@@ -25,7 +27,7 @@ struct SidebarView: View {
     @State private var navigationBook: Book?
     @State private var readerBook: Book?
     @State private var showAddTagSheet = false
-    @State private var selectedTag: Tag?
+    @State private var selectedTag: SyncedTag?
     @State private var showImporter = false
     @State private var showSettings = false
     #if os(iOS)
@@ -42,7 +44,8 @@ struct SidebarView: View {
         }
 
         if let tag = selectedTag {
-            result = result.filter { $0.tags.contains { $0.id == tag.id } }
+            let hashes = Set((tag.records ?? []).map(\.contentHash))
+            result = result.filter { $0.contentHash.map(hashes.contains) ?? false }
         }
 
         switch sortOrder {
@@ -82,7 +85,7 @@ struct SidebarView: View {
                 // Library Section with books
                 Section("Library") {
                     ForEach(filteredBooks) { book in
-                        BookRow(book: book)
+                        BookRow(book: book, progress: book.contentHash.flatMap { progressByHash[$0] })
                             .tag(book)
                     }
                 }
@@ -286,20 +289,33 @@ struct SidebarView: View {
         try? modelContext.save()
     }
 
-    private func deleteTag(_ tag: Tag) {
-        modelContext.delete(tag)
-        try? modelContext.save()
+    /// Newest position across devices; duplicate records from two devices are folded together here too.
+    private var progressByHash: [String: DeviceProgress] {
+        var result: [String: DeviceProgress] = [:]
+        for record in records {
+            for progress in record.progresses ?? []
+                where progress.updatedAt > (result[record.contentHash]?.updatedAt ?? .distantPast) {
+                result[record.contentHash] = progress
+            }
+        }
+        return result
+    }
+
+    private func deleteTag(_ tag: SyncedTag) {
+        if selectedTag?.id == tag.id {
+            selectedTag = nil
+        }
+        metadata?.deleteTag(tag)
     }
 
     private func addTag(name: String, colorHex: String) {
-        let tag = Tag(name: name, colorHex: colorHex)
-        modelContext.insert(tag)
-        try? modelContext.save()
+        _ = metadata?.addTag(name: name, colorHex: colorHex)
     }
 }
 
 struct BookRow: View {
     let book: Book
+    let progress: DeviceProgress?
 
     var body: some View {
         // A row leaving the list (on iPad, when select mode ends with the delete) is drawn once more with
@@ -335,7 +351,7 @@ struct BookRow: View {
                     .font(.subheadline)
                     .lineLimit(2)
 
-                if let progress = book.progress {
+                if let progress {
                     Text("\(progress.currentPage + 1) / \(book.totalPages)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -352,5 +368,8 @@ struct BookRow: View {
     } detail: {
         Text("Detail")
     }
-    .modelContainer(for: [Book.self, Tag.self], inMemory: true)
+    .modelContainer(
+        for: [Book.self, BookRecord.self, DeviceProgress.self, SyncedBookmark.self, SyncedTag.self],
+        inMemory: true
+    )
 }

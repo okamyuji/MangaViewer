@@ -11,13 +11,13 @@ enum ContentHasher {
         var hasher = SHA256()
         switch type {
         case .folder:
-            hasher.update(data: Data(try folderManifest(of: url).utf8))
+            try hasher.update(data: Data(folderManifest(of: url).utf8))
         case .cbz, .cbr:
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             withUnsafeBytes(of: UInt64(size).bigEndian) { hasher.update(bufferPointer: $0) }
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
-            hasher.update(data: try handle.read(upToCount: headBytes) ?? Data())
+            try hasher.update(data: handle.read(upToCount: headBytes) ?? Data())
         }
         return "v1:" + hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }

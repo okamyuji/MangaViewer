@@ -193,7 +193,6 @@ final class LibraryViewModel {
         book.bookmarkData = info.bookmarkData
         book.thumbnailData = info.thumbnailData
         book.contentHash = info.contentHash
-        book.progress = ReadingProgress()
 
         modelContext.insert(book)
         try? modelContext.save()

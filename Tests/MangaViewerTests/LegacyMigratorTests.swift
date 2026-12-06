@@ -8,8 +8,13 @@ struct LegacyMigratorTests {
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
     /// A context does not keep its container alive, and SwiftData traps once the container is gone.
     private let container: ModelContainer
-    private var context: ModelContext { container.mainContext }
-    private var store: MetadataStore { MetadataStore(context: context, deviceID: "A") }
+    private var context: ModelContext {
+        container.mainContext
+    }
+
+    private var store: MetadataStore {
+        MetadataStore(context: context, deviceID: "A")
+    }
 
     init() throws {
         container = try ModelContainerFactory.make(inMemory: true)
@@ -66,7 +71,7 @@ struct LegacyMigratorTests {
         #expect(store.bookmarks(for: "v1:a").map(\.pageNumber) == [3, 9])
     }
 
-    @Test func doesNotOverwriteNewerOwnProgress() throws {
+    @Test func doesNotOverwriteNewerOwnProgress() {
         store.saveProgress(hash: "v1:a", page: 15, completed: false, at: t0.addingTimeInterval(100))
         let book = legacyBook(hash: "v1:a", page: 7, at: t0)
 

@@ -4,6 +4,7 @@ import SwiftData
 
 /// The only door to synced reading data. Views and view models never fetch `BookRecord` themselves,
 /// because CloudKit can deliver duplicates that must be merged before anyone reads them.
+@Observable
 @MainActor
 final class MetadataStore {
     private let context: ModelContext
@@ -49,7 +50,9 @@ final class MetadataStore {
     /// Data from before sync only replaces this device's position when it is the newer one.
     func importProgress(hash: String, page: Int, completed: Bool, at date: Date) {
         let own = record(for: hash).progresses?.first { $0.deviceID == deviceID }
-        if let own, own.updatedAt >= date { return }
+        if let own, own.updatedAt >= date {
+            return
+        }
         saveProgress(hash: hash, page: page, completed: completed, at: date)
     }
 
@@ -126,7 +129,9 @@ final class MetadataStore {
         for duplicate in sorted.dropFirst() {
             absorb(duplicate, into: survivor)
         }
-        if sorted.count > 1 { save() }
+        if sorted.count > 1 {
+            save()
+        }
         return survivor
     }
 
@@ -146,10 +151,8 @@ final class MetadataStore {
 
     private func adopt(_ progress: DeviceProgress, into survivor: BookRecord) {
         if let existing = survivor.progresses?.first(where: { $0.deviceID == progress.deviceID }) {
-            guard progress.updatedAt > existing.updatedAt else {
-                context.delete(progress)
-                return
-            }
+            // The older row stays on the duplicate and goes with it through the cascade delete.
+            guard progress.updatedAt > existing.updatedAt else { return }
             context.delete(existing)
         }
         progress.record = survivor
@@ -157,10 +160,7 @@ final class MetadataStore {
 
     private func adopt(_ bookmark: SyncedBookmark, into survivor: BookRecord) {
         if let existing = survivor.bookmarks?.first(where: { $0.pageNumber == bookmark.pageNumber }) {
-            guard bookmark.createdAt < existing.createdAt else {
-                context.delete(bookmark)
-                return
-            }
+            guard bookmark.createdAt < existing.createdAt else { return }
             context.delete(existing)
         }
         bookmark.record = survivor
@@ -181,7 +181,9 @@ final class MetadataStore {
             }
             changed = true
         }
-        if changed { save() }
+        if changed {
+            save()
+        }
     }
 
     // MARK: - Fetch and save

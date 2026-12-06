@@ -9,6 +9,7 @@ struct MangaViewerApp: App {
     @State private var appState = AppState.shared
     /// One library for every window, so a second window does not rescan and re-import the same folders
     @State private var library: LibraryViewModel
+    @State private var metadata: MetadataStore
     private let sharedModelContainer: ModelContainer
 
     init() {
@@ -18,6 +19,10 @@ struct MangaViewerApp: App {
         _library = State(initialValue: LibraryViewModel(
             modelContext: container.mainContext, startWatching: !AppEnvironment.isRunningUnitTests
         ))
+        let metadata = MetadataStore(
+            context: container.mainContext, deviceID: DeviceIdentity.current(store: AppEnvironment.settingsStore)
+        )
+        _metadata = State(initialValue: metadata)
     }
 
     private static func makeModelContainer() -> ModelContainer {
@@ -30,11 +35,29 @@ struct MangaViewerApp: App {
         }
     }
 
+    /// Every window runs its `.task`, but the library-wide pass only needs to run once per launch.
+    @MainActor private static var syncedDataPrepared = false
+
+    @MainActor
+    private func prepareSyncedData() async {
+        guard !AppEnvironment.isRunningUnitTests, !Self.syncedDataPrepared else { return }
+        Self.syncedDataPrepared = true
+        LegacyMigrator.migrateTags(context: sharedModelContainer.mainContext, store: metadata)
+        metadata.deduplicate()
+        await library.backfillContentHashes(metadata: metadata)
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(appState)
                 .environment(library)
+                .environment(metadata)
+                .task { await prepareSyncedData() }
+                .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)) { _ in
+                    // Two devices can each create a record for the same book while offline.
+                    metadata.deduplicate()
+                }
                 .onOpenURL { url in
                     appState.openFile(url)
                 }
