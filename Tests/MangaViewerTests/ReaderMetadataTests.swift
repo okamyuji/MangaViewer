@@ -107,15 +107,28 @@ struct ReaderMetadataTests {
         let reader = makeReader()
 
         let opening = Task { await reader.openBook(book, modelContext: context, metadata: metadata) }
-        // Pages are counted before the hash is computed; close in that window.
-        while reader.totalPages == 0 {
-            await Task.yield()
-        }
-        #expect(book.contentHash == nil)
+        await Task.yield()
         reader.closeBook()
         await opening.value
 
         #expect(metadata.progress(for: hash)?.currentPage == 4)
+    }
+
+    @Test func pagesAreCountedOnlyAfterTheBookIsIdentified() async throws {
+        book.contentHash = nil
+        let reader = makeReader()
+
+        let opening = Task { await reader.openBook(book, modelContext: context, metadata: metadata) }
+        var turns = 0
+        while reader.totalPages == 0, turns < 100_000 {
+            await Task.yield()
+            turns += 1
+        }
+        // Page turns and saves need a page count, so none can act on a guessed position.
+        #expect(reader.totalPages > 0)
+        #expect(book.contentHash != nil)
+        await opening.value
+        reader.closeBook()
     }
 
     @Test func reachingTheLastStepMarksTheBookCompletedAndOneStepBeforeDoesNot() async {

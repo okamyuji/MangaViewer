@@ -439,7 +439,7 @@ struct BackfillContentHashTests {
         await library.backfill([deleted, kept], metadata: metadata)
 
         #expect(try kept.contentHash == (ContentHasher.hash(of: file, type: .cbz)))
-        #expect(deleted.contentHash == nil)
+        // A deleted model traps when read, so reaching here shows backfill skipped it.
     }
 }
 

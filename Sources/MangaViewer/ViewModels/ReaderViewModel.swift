@@ -55,7 +55,6 @@ final class ReaderViewModel {
     private(set) var isCurrentPageWide: Bool = false
     /// Whether the display is showing a single page (wide primary or wide secondary)
     private var displaysSinglePage: Bool = false
-    private var isIdentifying = false
     /// Set by the view when the reader area is portrait (iPad held upright)
     private(set) var prefersSinglePage: Bool = false
 
@@ -99,7 +98,6 @@ final class ReaderViewModel {
         self.modelContext = modelContext
         self.metadata = metadata
         currentBook = book
-        currentPage = startPage ?? savedPage(of: book, in: metadata)
         isLoading = true
         errorMessage = nil
         await beforePagesOpen()
@@ -123,8 +121,10 @@ final class ReaderViewModel {
                 return
             }
             provider = opened
-            totalPages = provider?.pageCount ?? 0
-            guard await identifyIfNeeded(book, at: url, requestID: requestID, startPage: startPage) else { return }
+            // Pages stay uncounted until the book is identified, so no page turn or close saves a guessed position.
+            guard await identifyIfNeeded(book, at: url, requestID: requestID) else { return }
+            currentPage = startPage ?? savedPage(of: book, in: metadata)
+            totalPages = opened.pageCount
 
             if totalPages == 0 {
                 provider?.close()
@@ -446,9 +446,6 @@ extension ReaderViewModel {
             metadata.saveProgress(hash: hash, page: currentPage, completed: completed)
             return
         }
-        // While the hash is computed the page is only a guess, and migrating it would override the synced one.
-        guard !isIdentifying else { return }
-
         // Without a hash (the file could not be read) the old store keeps it until the hash is known.
         if book.progress == nil {
             book.progress = ReadingProgress()
@@ -469,17 +466,10 @@ extension ReaderViewModel {
     /// Books imported before sync, or skipped at launch while only in iCloud, get their hash once
     /// the file is open, and their old reading data moves to the synced store then.
     /// False when a newer open replaced this one while the hash was computed.
-    private func identifyIfNeeded(_ book: Book, at url: URL, requestID: Int, startPage: Int?) async -> Bool {
+    private func identifyIfNeeded(_ book: Book, at url: URL, requestID: Int) async -> Bool {
         guard let metadata, book.contentHash == nil else { return true }
-        isIdentifying = true
         await identify(book, at: url, metadata: metadata)
-        isIdentifying = false
-        guard isCurrentOpen(requestID) else { return false }
-        // The position picked before the hash was known came from the old store.
-        if startPage == nil {
-            currentPage = savedPage(of: book, in: metadata)
-        }
-        return true
+        return isCurrentOpen(requestID)
     }
 
     private func identify(_ book: Book, at url: URL, metadata: MetadataStore) async {
