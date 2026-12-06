@@ -39,8 +39,8 @@ macOSとiPad向けのSwiftUI製漫画ビューワーアプリケーションで�
 - フォルダ監視による自動検知（macOSはDispatchSource、iPadは起動時、フォルダの追加時、引き下げ操作で読み直し）。「本を追加」で選んだフォルダも監視フォルダに登録します
 - サイドバーのサムネイル付き一覧
 - 既読管理
-- タグ付け
-- iCloud同期（読書位置、しおり、タグ。漫画のファイルとサムネイルは同期しない）
+- タグの作成とタグでの絞り込み
+- iCloud同期（読書位置、しおり、タグが対象で、漫画のファイルとサムネイルは同期しない）
 - 検索・ソート
 - Finderからのダブルクリック / ドラッグ＆ドロップ対応
 
@@ -153,7 +153,7 @@ MangaViewer/
 
 ## データモデル
 
-データは2つのストアに分かれます。端末内のストアはファイルの場所とアクセス許可を持ち、同期しません。同期ストアはiCloudの非公開データベースに置き、読書位置としおりとタグを持ちます。2つは本の中身から計算した`contentHash`で結び付けます。そのためファイル名や置き場所が端末ごとに違っても、同じ本と判定できます。
+データは2つのストアに分かれます。端末内のストアはファイルの場所とアクセス許可を持ち、同期しません。同期ストアはiCloudの非公開データベースに置き、読書位置としおりとタグを持ちます。2つは本の中身から計算した`contentHash`で結び付けるので、ファイル名や置き場所が端末ごとに違っても同じ本と判定できます。
 
 ```mermaid
 erDiagram
@@ -241,19 +241,19 @@ xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer-iPad -configuratio
 xcrun devicectl device install app --device <識別子> build/ipad/Build/Products/Release-iphoneos/MangaViewer.app
 ```
 
-本は「ファイル」アプリの場所をそのまま参照します。ライブラリと読書の進み具合は端末ごとに保存され、macOS版とは同期しません。
+本は「ファイル」アプリの場所をそのまま参照します。本棚（取り込んだ本の一覧）は端末ごとの保存で、読書位置、しおり、タグはiCloudでmacOS版と同期します。
 
 ### iCloud同期の準備
 
 1. 開発者アカウントでiCloudコンテナ`iCloud.work.okamyuji.mangaviewer`を作ります。
 2. `Local.xcconfig`に自分の`DEVELOPMENT_TEAM`を書き、XcodeでmacOS版とiPad版をビルドします。
-3. 開発環境で一度同期を動かし、CloudKitのスキーマを作ります。
+3. Debugビルドを起動引数`-InitializeCloudKitSchema`付きで一度起動し、開発環境にCloudKitのスキーマを作ります。アプリがまだ書いていない項目もこの手順で作られます。
 4. 最初に本番へ反映する前に、レコード型と項目の名前と型を見直します。
-5. CloudKit Consoleでスキーマを本番環境へ反映します。反映を忘れると、配布した版では同期が動きません。
+5. CloudKit Consoleでスキーマを本番環境へ反映します。反映を忘れると配布した版で同期が動かないので、リリースの前に必ず行います。
 
-本番に反映したスキーマは項目の追加しかできません。項目の削除、名前の変更、型の変更はできません。
+本番に反映したスキーマで許される変更は項目の追加だけで、項目の削除、名前の変更、型の変更はできません。
 
-`swift run`と`scripts/build-app.sh`で作る版はentitlementsを持たないので、同期しません。この版は端末内のストアを`~/Library/Application Support/work.okamyuji.mangaviewer.dev/`に置き、サンドボックス版のデータには触れません。
+`swift run`と`scripts/build-app.sh`で作る版はentitlementsを持たないため、同期の対象外です。この版は端末内のストアを`~/Library/Application Support/work.okamyuji.mangaviewer.dev/`に置き、サンドボックス版のデータには触れません。
 
 ### Xcodeプロジェクト生成
 
