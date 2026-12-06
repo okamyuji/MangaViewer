@@ -21,3 +21,9 @@ reviews:
         - A restored backup that copies the device identifier to a second device.
         - A crash in the few milliseconds between setting a book's hash and migrating its old data.
         - Clock skew between devices deciding which position is newest.
+        - A bookmark copy from another device that arrives before its record and is reattached after the
+          same page was removed here.
+        Review scope: report defects that ordinary use reproduces. Races that need several user actions
+        to overlap within one asynchronous wait (opening a book while another opens, closing while a
+        hash fails) are out of scope when they only show a wrong page or drop a position the user never
+        saw. A race that deletes or overwrites saved reading data is still in scope.
