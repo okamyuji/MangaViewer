@@ -1,0 +1,192 @@
+import Foundation
+import OSLog
+import SwiftData
+
+/// The only door to synced reading data. Views and view models never fetch `BookRecord` themselves,
+/// because CloudKit can deliver duplicates that must be merged before anyone reads them.
+@MainActor
+final class MetadataStore {
+    private let context: ModelContext
+    private let deviceID: String
+    private let logger = Logger(subsystem: "work.okamyuji.mangaviewer", category: "MetadataStore")
+
+    init(context: ModelContext, deviceID: String) {
+        self.context = context
+        self.deviceID = deviceID
+    }
+
+    func record(for hash: String) -> BookRecord {
+        if let existing = merged(records(for: hash)) {
+            return existing
+        }
+        let record = BookRecord()
+        record.contentHash = hash
+        context.insert(record)
+        save()
+        return record
+    }
+
+    func progress(for hash: String) -> DeviceProgress? {
+        let rows = merged(records(for: hash))?.progresses ?? []
+        return rows.max { $0.updatedAt < $1.updatedAt }
+    }
+
+    func saveProgress(hash: String, page: Int, completed: Bool, at date: Date = .now) {
+        let record = record(for: hash)
+        let own = record.progresses?.first { $0.deviceID == deviceID } ?? {
+            let created = DeviceProgress()
+            created.deviceID = deviceID
+            context.insert(created)
+            created.record = record
+            return created
+        }()
+        own.currentPage = page
+        own.isCompleted = completed
+        own.updatedAt = date
+        save()
+    }
+
+    func bookmarks(for hash: String) -> [SyncedBookmark] {
+        (merged(records(for: hash))?.bookmarks ?? []).sorted { $0.pageNumber < $1.pageNumber }
+    }
+
+    func addBookmark(hash: String, page: Int, note: String?) -> Bool {
+        let record = record(for: hash)
+        guard !(record.bookmarks ?? []).contains(where: { $0.pageNumber == page }) else {
+            return false
+        }
+        let bookmark = SyncedBookmark()
+        bookmark.pageNumber = page
+        bookmark.note = note
+        context.insert(bookmark)
+        bookmark.record = record
+        save()
+        return true
+    }
+
+    func removeBookmark(_ bookmark: SyncedBookmark) {
+        context.delete(bookmark)
+        save()
+    }
+
+    func tags() -> [SyncedTag] {
+        mergeDuplicateTags()
+        return fetch(FetchDescriptor<SyncedTag>(sortBy: [SortDescriptor(\.name)]))
+    }
+
+    func addTag(name: String, colorHex: String) -> SyncedTag {
+        let tag = SyncedTag()
+        tag.name = name
+        tag.colorHex = colorHex
+        context.insert(tag)
+        save()
+        return tag
+    }
+
+    func deleteTag(_ tag: SyncedTag) {
+        context.delete(tag)
+        save()
+    }
+
+    func deduplicate() {
+        let all = fetch(FetchDescriptor<BookRecord>())
+        for group in Dictionary(grouping: all, by: \.contentHash).values where group.count > 1 {
+            _ = merged(group)
+        }
+        mergeDuplicateTags()
+    }
+
+    // MARK: - Merging
+
+    /// Every device must keep the same record, or two devices merging at once delete each other's.
+    private static func survivorFirst(_ lhs: BookRecord, _ rhs: BookRecord) -> Bool {
+        (lhs.createdAt, lhs.id.uuidString) < (rhs.createdAt, rhs.id.uuidString)
+    }
+
+    private func merged(_ group: [BookRecord]) -> BookRecord? {
+        let sorted = group.sorted(by: Self.survivorFirst)
+        guard let survivor = sorted.first else { return nil }
+        for duplicate in sorted.dropFirst() {
+            absorb(duplicate, into: survivor)
+        }
+        if sorted.count > 1 { save() }
+        return survivor
+    }
+
+    private func absorb(_ duplicate: BookRecord, into survivor: BookRecord) {
+        for progress in duplicate.progresses ?? [] {
+            adopt(progress, into: survivor)
+        }
+        for bookmark in duplicate.bookmarks ?? [] {
+            adopt(bookmark, into: survivor)
+        }
+        let survivorTagIDs = Set((survivor.tags ?? []).map(\.id))
+        for tag in duplicate.tags ?? [] where !survivorTagIDs.contains(tag.id) {
+            survivor.tags = (survivor.tags ?? []) + [tag]
+        }
+        context.delete(duplicate)
+    }
+
+    private func adopt(_ progress: DeviceProgress, into survivor: BookRecord) {
+        if let existing = survivor.progresses?.first(where: { $0.deviceID == progress.deviceID }) {
+            guard progress.updatedAt > existing.updatedAt else {
+                context.delete(progress)
+                return
+            }
+            context.delete(existing)
+        }
+        progress.record = survivor
+    }
+
+    private func adopt(_ bookmark: SyncedBookmark, into survivor: BookRecord) {
+        if let existing = survivor.bookmarks?.first(where: { $0.pageNumber == bookmark.pageNumber }) {
+            guard bookmark.createdAt < existing.createdAt else {
+                context.delete(bookmark)
+                return
+            }
+            context.delete(existing)
+        }
+        bookmark.record = survivor
+    }
+
+    private func mergeDuplicateTags() {
+        let all = fetch(FetchDescriptor<SyncedTag>())
+        var changed = false
+        for group in Dictionary(grouping: all, by: \.name).values where group.count > 1 {
+            let sorted = group.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+            let survivor = sorted[0]
+            for duplicate in sorted.dropFirst() {
+                let known = Set((survivor.records ?? []).map(\.id))
+                for record in duplicate.records ?? [] where !known.contains(record.id) {
+                    survivor.records = (survivor.records ?? []) + [record]
+                }
+                context.delete(duplicate)
+            }
+            changed = true
+        }
+        if changed { save() }
+    }
+
+    // MARK: - Fetch and save
+
+    private func records(for hash: String) -> [BookRecord] {
+        fetch(FetchDescriptor<BookRecord>(predicate: #Predicate { $0.contentHash == hash }))
+    }
+
+    private func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> [T] {
+        do {
+            return try context.fetch(descriptor)
+        } catch {
+            logger.error("Fetch failed: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    private func save() {
+        do {
+            try context.save()
+        } catch {
+            logger.error("Save failed: \(error.localizedDescription)")
+        }
+    }
+}
