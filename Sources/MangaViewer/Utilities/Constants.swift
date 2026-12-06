@@ -16,8 +16,9 @@ enum Constants {
 }
 
 enum AppEnvironment {
-    /// Set by Xcode when the app hosts a unit-test bundle; UI tests launch the app without it.
-    static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    /// XCTest is loaded both when Xcode hosts the unit tests in the app and under `swift test`, which sets
+    /// no environment marker; UI tests drive a separate app process that never loads it.
+    static let isRunningUnitTests = NSClassFromString("XCTestCase") != nil
     #if DEBUG
         /// UI tests launch the app with a `-UITest…` argument; they get a throwaway library too.
         static let isRunningUITests = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-UITest") }
