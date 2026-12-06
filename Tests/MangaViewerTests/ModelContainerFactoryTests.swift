@@ -58,16 +58,16 @@ struct ModelContainerFactoryTests {
         }
     }
 
-    #if NO_CLOUDKIT
-        @Test func noCloudKitBuildUsesDevStoreURL() {
+    /// Branches at run time: test targets do not read the app's xcconfig, so a compile flag here could
+    /// disagree with the app module under test.
+    @Test func localStoreURLFollowsTheBuildsSyncMode() {
+        if ModelContainerFactory.usesCloudKit {
+            #expect(ModelContainerFactory.localStoreURL == ModelConfiguration().url)
+        } else {
             #expect(ModelContainerFactory.localStoreURL.path.contains("work.okamyuji.mangaviewer.dev/"))
             #expect(ModelContainerFactory.localStoreURL.lastPathComponent == "default.store")
         }
-    #else
-        @Test func localStoreURLMatchesSwiftDataDefault() {
-            #expect(ModelContainerFactory.localStoreURL == ModelConfiguration().url)
-        }
-    #endif
+    }
 
     @Test func deviceIdentityIsStableAndPersisted() throws {
         let suite = "MangaViewerTests.DeviceIdentity.\(UUID().uuidString)"

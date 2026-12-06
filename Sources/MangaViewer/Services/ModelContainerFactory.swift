@@ -4,17 +4,26 @@ import SwiftData
 enum ModelContainerFactory {
     static let containerID = "iCloud.work.okamyuji.mangaviewer"
 
+    /// Builds without iCloud entitlements (`swift run`, build-app.sh, CI) define NO_CLOUDKIT: CloudKit
+    /// traps at start-up when the entitlement is missing.
+    static let usesCloudKit: Bool = {
+        #if NO_CLOUDKIT
+            false
+        #else
+            true
+        #endif
+    }()
+
     /// The sandboxed app keeps the store SwiftData has always used, so existing libraries carry over.
     /// Unsandboxed builds (`swift run`, build-app.sh, CI) share `~/Library/Application Support` with
     /// every other unsandboxed SwiftData app, so they get a folder of their own.
     static var localStoreURL: URL {
-        #if NO_CLOUDKIT
-            URL.applicationSupportDirectory
+        guard usesCloudKit else {
+            return URL.applicationSupportDirectory
                 .appending(path: "work.okamyuji.mangaviewer.dev", directoryHint: .isDirectory)
                 .appending(path: "default.store")
-        #else
-            ModelConfiguration().url
-        #endif
+        }
+        return ModelConfiguration().url
     }
 
     static func make(inMemory: Bool, localStoreURL: URL = localStoreURL) throws -> ModelContainer {
@@ -47,10 +56,6 @@ enum ModelContainerFactory {
     }
 
     private static var syncedDatabase: ModelConfiguration.CloudKitDatabase {
-        #if NO_CLOUDKIT
-            .none
-        #else
-            .private(containerID)
-        #endif
+        usesCloudKit ? .private(containerID) : .none
     }
 }
