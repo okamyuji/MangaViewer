@@ -20,12 +20,14 @@ let package = Package(
                 "ZIPFoundation",
                 .product(name: "Unrar", package: "Unrar.swift")
             ],
-            path: "Sources/MangaViewer"
+            path: "Sources/MangaViewer",
+            swiftSettings: [.define("NO_CLOUDKIT")]
         ),
         .testTarget(
             name: "MangaViewerTests",
             dependencies: ["MangaViewer"],
-            path: "Tests/MangaViewerTests"
+            path: "Tests/MangaViewerTests",
+            swiftSettings: [.define("NO_CLOUDKIT")]
         )
     ]
 )

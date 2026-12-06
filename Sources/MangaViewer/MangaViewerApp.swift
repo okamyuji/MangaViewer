@@ -21,18 +21,10 @@ struct MangaViewerApp: App {
     }
 
     private static func makeModelContainer() -> ModelContainer {
-        let schema = Schema([
-            Book.self,
-            ReadingProgress.self,
-            Bookmark.self,
-            Tag.self
-        ])
-        let modelConfiguration = ModelConfiguration(
-            schema: schema, isStoredInMemoryOnly: AppEnvironment.isRunningUnitTests || AppEnvironment.isRunningUITests
-        )
-
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            return try ModelContainerFactory.make(
+                inMemory: AppEnvironment.isRunningUnitTests || AppEnvironment.isRunningUITests
+            )
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
