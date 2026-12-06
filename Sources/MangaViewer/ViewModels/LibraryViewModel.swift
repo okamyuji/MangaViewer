@@ -4,7 +4,7 @@ import SwiftData
 @Observable
 @MainActor
 final class LibraryViewModel {
-    private let modelContext: ModelContext
+    let modelContext: ModelContext
     private let libraryWatcher = LibraryWatcher()
 
     private let settingsViewModel: SettingsViewModel

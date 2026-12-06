@@ -46,6 +46,23 @@ final class MetadataStore {
         save()
     }
 
+    /// Data from before sync only replaces this device's position when it is the newer one.
+    func importProgress(hash: String, page: Int, completed: Bool, at date: Date) {
+        let own = record(for: hash).progresses?.first { $0.deviceID == deviceID }
+        if let own, own.updatedAt >= date { return }
+        saveProgress(hash: hash, page: page, completed: completed, at: date)
+    }
+
+    func importBookmark(hash: String, page: Int, note: String?, createdAt: Date) {
+        guard addBookmark(hash: hash, page: page, note: note) else { return }
+        record(for: hash).bookmarks?.first { $0.pageNumber == page }?.createdAt = createdAt
+        save()
+    }
+
+    func tag(named name: String, colorHex: String) -> SyncedTag {
+        tags().first { $0.name == name } ?? addTag(name: name, colorHex: colorHex)
+    }
+
     func bookmarks(for hash: String) -> [SyncedBookmark] {
         (merged(records(for: hash))?.bookmarks ?? []).sorted { $0.pageNumber < $1.pageNumber }
     }
@@ -170,7 +187,7 @@ final class MetadataStore {
     // MARK: - Fetch and save
 
     private func records(for hash: String) -> [BookRecord] {
-        fetch(FetchDescriptor<BookRecord>(predicate: #Predicate { $0.contentHash == hash }))
+        fetch(BookRecord.matching(hash: hash))
     }
 
     private func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> [T] {

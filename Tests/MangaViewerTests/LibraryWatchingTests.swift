@@ -363,3 +363,42 @@ struct AddBookContentHashTests {
         #expect(book.contentHash == expected)
     }
 }
+
+@MainActor
+struct BackfillContentHashTests {
+    @Test func backfillSkipsUnreachableFilesAndHashesOthers() async throws {
+        let container = try ModelContainerFactory.make(inMemory: true)
+        let context = container.mainContext
+        let folder = try makeFolderWithSampleBook(pages: 2)
+        let file = folder.appendingPathComponent("sample.cbz")
+        let reachable = Book(title: "here", filePath: file.path, type: .cbz, totalPages: 2)
+        reachable.progress = ReadingProgress(currentPage: 1)
+        let missing = Book(title: "gone", filePath: folder.appendingPathComponent("gone.cbz").path, type: .cbz, totalPages: 2)
+        missing.progress = ReadingProgress(currentPage: 1)
+        context.insert(reachable)
+        context.insert(missing)
+        try context.save()
+        let metadata = MetadataStore(context: context, deviceID: "A")
+        let library = LibraryViewModel(
+            modelContext: context, startWatching: false, settings: SettingsViewModel(store: makeIsolatedSettingsStore())
+        )
+
+        await library.backfillContentHashes(metadata: metadata)
+
+        let expected = try ContentHasher.hash(of: file, type: .cbz)
+        #expect(reachable.contentHash == expected)
+        #expect(reachable.progress == nil)
+        #expect(metadata.progress(for: expected)?.currentPage == 1)
+        #expect(missing.contentHash == nil)
+        #expect(missing.progress?.currentPage == 1)
+    }
+}
+
+struct BackfillDownloadPolicyTests {
+    @Test func onlyLocalOrFullyDownloadedFilesAreHashedInBackground() {
+        #expect(LibraryViewModel.isLocallyAvailable(downloadStatus: nil))
+        #expect(LibraryViewModel.isLocallyAvailable(downloadStatus: .current))
+        #expect(!LibraryViewModel.isLocallyAvailable(downloadStatus: .notDownloaded))
+        #expect(!LibraryViewModel.isLocallyAvailable(downloadStatus: .downloaded))
+    }
+}
