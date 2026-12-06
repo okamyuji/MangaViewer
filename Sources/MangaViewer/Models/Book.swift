@@ -12,6 +12,7 @@ final class Book {
     var lastOpenedAt: Date?
     var totalPages: Int
     var typeRawValue: String
+    var contentHash: String?
 
     @Relationship(deleteRule: .cascade, inverse: \ReadingProgress.book)
     var progress: ReadingProgress?

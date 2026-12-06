@@ -192,6 +192,7 @@ final class LibraryViewModel {
         )
         book.bookmarkData = info.bookmarkData
         book.thumbnailData = info.thumbnailData
+        book.contentHash = info.contentHash
         book.progress = ReadingProgress()
 
         modelContext.insert(book)
@@ -221,7 +222,8 @@ final class LibraryViewModel {
                 bookType: bookType,
                 totalPages: provider.pageCount,
                 bookmarkData: bookmarkData,
-                thumbnailData: thumbnailData
+                thumbnailData: thumbnailData,
+                contentHash: try? ContentHasher.hash(of: url, type: bookType)
             )
         } catch {
             return nil
@@ -281,4 +283,5 @@ private struct BookInfo: Sendable {
     let totalPages: Int
     let bookmarkData: Data?
     let thumbnailData: Data?
+    let contentHash: String?
 }

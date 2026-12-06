@@ -346,3 +346,20 @@ struct ReaderDefaultsTests {
 func makeIsolatedReader() -> ReaderViewModel {
     ReaderViewModel(settings: SettingsViewModel(store: makeIsolatedSettingsStore()))
 }
+
+@MainActor
+struct AddBookContentHashTests {
+    @Test func addBookStoresContentHash() async throws {
+        let context = try makeContext()
+        let folder = try makeFolderWithSampleBook(pages: 2)
+        let library = LibraryViewModel(
+            modelContext: context, startWatching: false, settings: SettingsViewModel(store: makeIsolatedSettingsStore())
+        )
+
+        await library.addFolder(folder)
+
+        let book = try #require(try context.fetch(FetchDescriptor<Book>()).first)
+        let expected = try ContentHasher.hash(of: folder.appendingPathComponent("sample.cbz"), type: .cbz)
+        #expect(book.contentHash == expected)
+    }
+}
