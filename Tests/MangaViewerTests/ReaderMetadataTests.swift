@@ -5,6 +5,8 @@ import Testing
 
 @MainActor
 struct ReaderMetadataTests {
+    /// A context does not keep its container alive, and SwiftData traps once the container is gone.
+    private let container: ModelContainer
     private let context: ModelContext
     private let metadata: MetadataStore
     private let book: Book
@@ -12,7 +14,8 @@ struct ReaderMetadataTests {
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
 
     init() throws {
-        context = try ModelContext(ModelContainerFactory.make(inMemory: true))
+        container = try ModelContainerFactory.make(inMemory: true)
+        context = ModelContext(container)
         metadata = MetadataStore(context: context, deviceID: "here")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -91,6 +94,43 @@ struct ReaderMetadataTests {
         #expect(reader.currentPage == 4)
         #expect(metadata.progress(for: hash)?.currentPage == 4)
         reader.closeBook()
+    }
+
+    @Test func closingWhileTheHashIsComputedKeepsTheSyncedPosition() async {
+        book.contentHash = nil
+        let other = DeviceProgress()
+        other.deviceID = "elsewhere"
+        other.currentPage = 4
+        other.updatedAt = t0
+        context.insert(other)
+        other.record = metadata.record(for: hash)
+        let reader = makeReader()
+
+        let opening = Task { await reader.openBook(book, modelContext: context, metadata: metadata) }
+        // Pages are counted before the hash is computed; close in that window.
+        while reader.totalPages == 0 {
+            await Task.yield()
+        }
+        #expect(book.contentHash == nil)
+        reader.closeBook()
+        await opening.value
+
+        #expect(metadata.progress(for: hash)?.currentPage == 4)
+    }
+
+    @Test func reachingTheLastStepMarksTheBookCompletedAndOneStepBeforeDoesNot() async {
+        let reader = makeReader()
+        await reader.openBook(book, modelContext: context, metadata: metadata, startPage: 0)
+        // No view lays the reader out in tests, so it shows two-page spreads: the last spread starts two from the end.
+        let lastStart = reader.totalPages - 2
+
+        reader.goToPage(lastStart - 1)
+        reader.closeBook()
+        #expect(metadata.progress(for: hash)?.isCompleted == false)
+
+        await reader.openBook(book, modelContext: context, metadata: metadata, startPage: lastStart)
+        reader.closeBook()
+        #expect(metadata.progress(for: hash)?.isCompleted == true)
     }
 
     @Test func bookmarkingWaitsForTheBooksHash() async {

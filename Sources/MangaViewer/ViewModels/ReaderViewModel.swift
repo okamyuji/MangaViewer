@@ -441,8 +441,11 @@ extension ReaderViewModel {
     private func saveProgress() {
         guard let book = currentBook, totalPages > 0 else { return }
         let completed = currentPage + currentStep >= totalPages
-        if let hash = book.contentHash, let metadata {
-            metadata.saveProgress(hash: hash, page: currentPage, completed: completed)
+        if let metadata {
+            // Until the hash is known the page is only a guess, and migrating it would override the synced one.
+            if let hash = book.contentHash {
+                metadata.saveProgress(hash: hash, page: currentPage, completed: completed)
+            }
             return
         }
 
