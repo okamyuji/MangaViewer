@@ -72,8 +72,8 @@ final class ReaderViewModel {
         zoomMode = settings.zoomMode
     }
 
-    /// `metadata` is the app's shared store; without one (tests that do not look at reading data) the
-    /// reader keeps its own under a fixed device id rather than touching the app's settings.
+    /// `metadata` is the app's shared store. Without one (tests that do not look at reading data) the
+    /// reader keeps positions in the old store and offers no bookmarks, so nothing reaches iCloud.
     func openBook(
         _ book: Book, modelContext: ModelContext, metadata: MetadataStore? = nil, startPage: Int? = nil
     ) async {
@@ -95,7 +95,6 @@ final class ReaderViewModel {
         await imageCache.clear()
         guard isCurrentOpen(requestID) else { return }
         self.modelContext = modelContext
-        let metadata = metadata ?? MetadataStore(context: modelContext, deviceID: "reader")
         self.metadata = metadata
         currentBook = book
         currentPage = startPage ?? savedPage(of: book, in: metadata)
@@ -123,7 +122,9 @@ final class ReaderViewModel {
             }
             provider = opened
             totalPages = provider?.pageCount ?? 0
-            await identify(book, at: url, metadata: metadata)
+            if let metadata {
+                await identify(book, at: url, metadata: metadata)
+            }
 
             if totalPages == 0 {
                 provider?.close()
@@ -459,8 +460,8 @@ extension ReaderViewModel {
     }
 
     /// Before its hash is known a book's position is still in the old store.
-    private func savedPage(of book: Book, in metadata: MetadataStore) -> Int {
-        book.contentHash.flatMap { metadata.progress(for: $0)?.currentPage } ?? book.progress?.currentPage ?? 0
+    private func savedPage(of book: Book, in metadata: MetadataStore?) -> Int {
+        book.contentHash.flatMap { metadata?.progress(for: $0)?.currentPage } ?? book.progress?.currentPage ?? 0
     }
 
     /// Books imported before sync, or skipped at launch while only in iCloud, get their hash once

@@ -44,8 +44,7 @@ struct SidebarView: View {
         }
 
         if let tag = selectedTag {
-            let hashes = Set((tag.records ?? []).map(\.contentHash))
-            result = result.filter { $0.contentHash.map(hashes.contains) ?? false }
+            result = Book.tagged(tag, in: result)
         }
 
         switch sortOrder {
@@ -82,11 +81,17 @@ struct SidebarView: View {
             .padding(.vertical, 8)
 
             List(selection: $selection) {
+                // Built once per update, not once per row: every row would otherwise scan every record.
+                let latest = MetadataStore.latestProgress(in: records)
                 // Library Section with books
                 Section("Library") {
                     ForEach(filteredBooks) { book in
-                        BookRow(book: book, progress: book.contentHash.flatMap { progressByHash[$0] })
-                            .tag(book)
+                        // A book not yet hashed still has its position in the old store.
+                        BookRow(
+                            book: book,
+                            page: book.contentHash.flatMap { latest[$0]?.currentPage } ?? book.progress?.currentPage
+                        )
+                        .tag(book)
                     }
                 }
 
@@ -289,18 +294,6 @@ struct SidebarView: View {
         try? modelContext.save()
     }
 
-    /// Newest position across devices; duplicate records from two devices are folded together here too.
-    private var progressByHash: [String: DeviceProgress] {
-        var result: [String: DeviceProgress] = [:]
-        for record in records {
-            for progress in record.progresses ?? []
-                where progress.updatedAt > (result[record.contentHash]?.updatedAt ?? .distantPast) {
-                result[record.contentHash] = progress
-            }
-        }
-        return result
-    }
-
     private func deleteTag(_ tag: SyncedTag) {
         if selectedTag?.id == tag.id {
             selectedTag = nil
@@ -315,7 +308,7 @@ struct SidebarView: View {
 
 struct BookRow: View {
     let book: Book
-    let progress: DeviceProgress?
+    let page: Int?
 
     var body: some View {
         // A row leaving the list (on iPad, when select mode ends with the delete) is drawn once more with
@@ -351,8 +344,8 @@ struct BookRow: View {
                     .font(.subheadline)
                     .lineLimit(2)
 
-                if let progress {
-                    Text("\(progress.currentPage + 1) / \(book.totalPages)")
+                if let page {
+                    Text("\(page + 1) / \(book.totalPages)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

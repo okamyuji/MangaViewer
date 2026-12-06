@@ -216,6 +216,65 @@ struct MetadataStoreTests {
         #expect(try fresh().fetch(FetchDescriptor<SyncedTag>()).map(\.name) == [kept.name])
     }
 
+    @Test func importBookmarkKeepsTheOlderOfTheSamePage() throws {
+        let (store, _) = makeStore()
+        _ = store.addBookmark(hash: "v1:a", page: 2, note: nil)
+
+        store.importBookmark(hash: "v1:a", page: 2, note: "legacy", createdAt: t0)
+
+        let mark = try #require(store.bookmarks(for: "v1:a").first)
+        #expect(mark.createdAt == t0)
+        #expect(mark.note == "legacy")
+        #expect(store.bookmarks(for: "v1:a").count == 1)
+    }
+
+    @Test func readsSpanDuplicatesWithoutChangingTheStore() throws {
+        let (store, context) = makeStore()
+        let older = insertRecord(context, hash: "v1:a", createdAt: t0)
+        let newer = insertRecord(context, hash: "v1:a", createdAt: t0.addingTimeInterval(5))
+        insertProgress(context, to: older, device: "A", page: 1, at: t0)
+        insertProgress(context, to: newer, device: "B", page: 9, at: t0.addingTimeInterval(1))
+        insertBookmark(context, to: older, page: 3, createdAt: t0)
+        insertBookmark(context, to: newer, page: 3, createdAt: t0.addingTimeInterval(1))
+        insertBookmark(context, to: newer, page: 8, createdAt: t0)
+        try context.save()
+
+        #expect(store.progress(for: "v1:a")?.currentPage == 9)
+        #expect(store.bookmarks(for: "v1:a").map(\.pageNumber) == [3, 8])
+        // Reads run while SwiftUI evaluates a view, so they must not delete or save.
+        #expect(try context.fetch(FetchDescriptor<BookRecord>()).count == 2)
+        #expect(!context.hasChanges)
+    }
+
+    @Test func latestProgressByHashPicksNewestAcrossRecordsAndDevices() {
+        let (_, context) = makeStore()
+        let first = insertRecord(context, hash: "v1:a", createdAt: t0)
+        let duplicate = insertRecord(context, hash: "v1:a", createdAt: t0.addingTimeInterval(5))
+        let other = insertRecord(context, hash: "v1:b", createdAt: t0)
+        insertProgress(context, to: first, device: "A", page: 1, at: t0)
+        insertProgress(context, to: duplicate, device: "B", page: 6, at: t0.addingTimeInterval(2))
+        insertProgress(context, to: other, device: "A", page: 4, at: t0)
+
+        let latest = MetadataStore.latestProgress(in: [first, duplicate, other])
+
+        #expect(latest["v1:a"]?.currentPage == 6)
+        #expect(latest["v1:b"]?.currentPage == 4)
+        #expect(latest.count == 2)
+    }
+
+    @Test func booksTaggedFiltersByTheTagsHashes() {
+        let (store, _) = makeStore()
+        let tag = store.addTag(name: "SF", colorHex: "#000000")
+        tag.records = [store.record(for: "v1:in")]
+        let tagged = Book(title: "in", filePath: "/in", type: .cbz, totalPages: 1)
+        tagged.contentHash = "v1:in"
+        let untagged = Book(title: "out", filePath: "/out", type: .cbz, totalPages: 1)
+        untagged.contentHash = "v1:out"
+        let unhashed = Book(title: "none", filePath: "/none", type: .cbz, totalPages: 1)
+
+        #expect(Book.tagged(tag, in: [tagged, untagged, unhashed]).map(\.title) == ["in"])
+    }
+
     @Test func addBookmarkRejectsDuplicatePage() {
         let (store, _) = makeStore()
         #expect(store.addBookmark(hash: "v1:a", page: 4, note: nil))

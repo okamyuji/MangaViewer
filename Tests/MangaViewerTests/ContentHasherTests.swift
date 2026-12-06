@@ -31,12 +31,32 @@ struct ContentHasherTests {
         #expect(try ContentHasher.hash(of: lhs, type: .cbz) != ContentHasher.hash(of: rhs, type: .cbz))
     }
 
-    @Test func emptyFileHashes() throws {
+    @Test func emptyFileThrows() throws {
+        // Every empty archive would share one hash and pull other books' reading data together.
         let url = try writeFile([], named: "empty.cbz", in: tempDir())
+        #expect(throws: (any Error).self) { try ContentHasher.hash(of: url, type: .cbz) }
+    }
+
+    @Test func hashFormatIsVersionedLowercaseHex() throws {
+        let url = try writeFile([1], named: "one.cbz", in: tempDir())
         let hash = try ContentHasher.hash(of: url, type: .cbz)
         #expect(hash.hasPrefix("v1:"))
         #expect(hash.count == 67)
         #expect(hash.dropFirst(3).allSatisfy { $0.isHexDigit && !$0.isUppercase })
+    }
+
+    @Test func folderWithoutPagesThrows() throws {
+        let folder = try tempDir()
+        _ = try writeFile([1], named: "notes.txt", in: folder)
+        #expect(throws: (any Error).self) { try ContentHasher.hash(of: folder, type: .folder) }
+    }
+
+    @Test func symlinkedArchiveHashesLikeItsTarget() throws {
+        let dir = try tempDir()
+        let real = try writeFile(Array(repeating: 4, count: 5000), named: "real.cbz", in: dir)
+        let link = dir.appendingPathComponent("link.cbz")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        #expect(try ContentHasher.hash(of: link, type: .cbz) == ContentHasher.hash(of: real, type: .cbz))
     }
 
     @Test func exactlyOneMiBAndOneMiBPlusOneDiffer() throws {

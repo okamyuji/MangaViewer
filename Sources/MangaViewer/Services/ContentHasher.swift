@@ -7,13 +7,18 @@ import Foundation
 enum ContentHasher {
     static let headBytes = 1_048_576
 
-    static func hash(of url: URL, type: BookType) throws -> String {
+    /// Empty input throws instead of hashing: every empty book would share one hash and pull other
+    /// books' reading data together.
+    static func hash(of link: URL, type: BookType) throws -> String {
+        // A symlinked archive must hash like its target, whose bytes FileHandle reads anyway.
+        let url = link.resolvingSymlinksInPath()
         var hasher = SHA256()
         switch type {
         case .folder:
             try hasher.update(data: Data(folderManifest(of: url).utf8))
         case .cbz, .cbr:
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size > 0 else { throw MangaViewerError.extractionFailed("Empty file") }
             withUnsafeBytes(of: UInt64(size).bigEndian) { hasher.update(bufferPointer: $0) }
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
@@ -36,6 +41,7 @@ enum ContentHasher {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             lines.append("\(relative)\t\(size)\n")
         }
+        guard !lines.isEmpty else { throw MangaViewerError.extractionFailed("No pages in folder") }
         return lines.sorted().joined()
     }
 }

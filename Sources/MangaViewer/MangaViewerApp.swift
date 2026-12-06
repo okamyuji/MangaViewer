@@ -26,6 +26,7 @@ struct MangaViewerApp: App {
     }
 
     private static func makeModelContainer() -> ModelContainer {
+        CloudKitSchema.initializeIfRequested()
         do {
             return try ModelContainerFactory.make(
                 inMemory: AppEnvironment.isRunningUnitTests || AppEnvironment.isRunningUITests
@@ -34,6 +35,12 @@ struct MangaViewerApp: App {
             fatalError("Could not create ModelContainer: \(error)")
         }
     }
+
+    /// The notification also fires on this app's own saves (every page turn) and on a private thread,
+    /// so a burst collapses into one merge on the main thread.
+    private static let storeChanges = NotificationCenter.default
+        .publisher(for: .NSPersistentStoreRemoteChange)
+        .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
 
     /// Every window runs its `.task`, but the library-wide pass only needs to run once per launch.
     @MainActor private static var syncedDataPrepared = false
@@ -54,7 +61,7 @@ struct MangaViewerApp: App {
                 .environment(library)
                 .environment(metadata)
                 .task { await prepareSyncedData() }
-                .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)) { _ in
+                .onReceive(Self.storeChanges) { _ in
                     // Two devices can each create a record for the same book while offline.
                     metadata.deduplicate()
                 }

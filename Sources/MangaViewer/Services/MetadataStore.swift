@@ -27,9 +27,21 @@ final class MetadataStore {
         return record
     }
 
+    /// Reads look across duplicates instead of merging them: they run while SwiftUI evaluates views,
+    /// where a delete and save would be a side effect.
     func progress(for hash: String) -> DeviceProgress? {
-        let rows = merged(records(for: hash))?.progresses ?? []
-        return rows.max { $0.updatedAt < $1.updatedAt }
+        Self.latestProgress(in: records(for: hash))[hash]
+    }
+
+    static func latestProgress(in records: [BookRecord]) -> [String: DeviceProgress] {
+        var latest: [String: DeviceProgress] = [:]
+        for record in records {
+            for progress in record.progresses ?? []
+                where progress.updatedAt > (latest[record.contentHash]?.updatedAt ?? .distantPast) {
+                latest[record.contentHash] = progress
+            }
+        }
+        return latest
     }
 
     func saveProgress(hash: String, page: Int, completed: Bool, at date: Date = .now) {
@@ -56,9 +68,14 @@ final class MetadataStore {
         saveProgress(hash: hash, page: page, completed: completed, at: date)
     }
 
+    /// Of two bookmarks on one page the older is kept, as when duplicates merge.
     func importBookmark(hash: String, page: Int, note: String?, createdAt: Date) {
-        guard addBookmark(hash: hash, page: page, note: note) else { return }
-        record(for: hash).bookmarks?.first { $0.pageNumber == page }?.createdAt = createdAt
+        let added = addBookmark(hash: hash, page: page, note: note)
+        guard let mark = record(for: hash).bookmarks?.first(where: { $0.pageNumber == page }),
+              added || createdAt < mark.createdAt
+        else { return }
+        mark.createdAt = createdAt
+        mark.note = note
         save()
     }
 
@@ -67,7 +84,12 @@ final class MetadataStore {
     }
 
     func bookmarks(for hash: String) -> [SyncedBookmark] {
-        (merged(records(for: hash))?.bookmarks ?? []).sorted { $0.pageNumber < $1.pageNumber }
+        var byPage: [Int: SyncedBookmark] = [:]
+        for bookmark in records(for: hash).flatMap({ $0.bookmarks ?? [] })
+            where bookmark.createdAt < (byPage[bookmark.pageNumber]?.createdAt ?? .distantFuture) {
+            byPage[bookmark.pageNumber] = bookmark
+        }
+        return byPage.values.sorted { $0.pageNumber < $1.pageNumber }
     }
 
     func addBookmark(hash: String, page: Int, note: String?) -> Bool {
@@ -129,9 +151,7 @@ final class MetadataStore {
         for duplicate in sorted.dropFirst() {
             absorb(duplicate, into: survivor)
         }
-        if sorted.count > 1 {
-            save()
-        }
+        save()
         return survivor
     }
 

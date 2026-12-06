@@ -41,6 +41,15 @@ struct ModelContainerFactoryTests {
         #expect(books.first?.contentHash == nil)
     }
 
+    @Test func inMemoryConfigurationsNeverSync() {
+        // `.automatic` would sync test data to the developer's real iCloud in a signed build.
+        let configurations = ModelContainerFactory.configurations(inMemory: true, localStoreURL: URL(filePath: "/x"))
+        #expect(configurations.count == 2)
+        for configuration in configurations {
+            #expect(configuration.cloudKitContainerIdentifier == nil)
+        }
+    }
+
     @Test func syncedModelsSatisfyCloudKitRules() {
         let schema = Schema([BookRecord.self, DeviceProgress.self, SyncedBookmark.self, SyncedTag.self])
         for entity in schema.entities {

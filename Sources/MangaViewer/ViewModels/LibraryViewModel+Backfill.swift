@@ -20,6 +20,13 @@ extension LibraryViewModel {
         downloadStatus == nil || downloadStatus == .current
     }
 
+    nonisolated static func hashIfLocal(
+        _ url: URL, type: BookType, downloadStatus: URLUbiquitousItemDownloadingStatus?
+    ) -> String? {
+        guard isLocallyAvailable(downloadStatus: downloadStatus) else { return nil }
+        return try? ContentHasher.hash(of: url, type: type)
+    }
+
     private static func hashReachableFile(of book: Book) async -> String? {
         var url = URL(fileURLWithPath: book.filePath)
         var scopedURL: URL?
@@ -32,8 +39,7 @@ extension LibraryViewModel {
         let hash = await Task.detached { () -> String? in
             let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
                 .ubiquitousItemDownloadingStatus
-            guard isLocallyAvailable(downloadStatus: status) else { return nil }
-            return try? ContentHasher.hash(of: url, type: type)
+            return hashIfLocal(url, type: type, downloadStatus: status)
         }.value
         if let scopedURL {
             await SecurityScopedBookmarkManager.shared.stopAccessing(url: scopedURL)

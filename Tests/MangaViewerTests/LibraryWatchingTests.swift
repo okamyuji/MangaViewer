@@ -402,4 +402,11 @@ struct BackfillDownloadPolicyTests {
         #expect(!LibraryViewModel.isLocallyAvailable(downloadStatus: .notDownloaded))
         #expect(!LibraryViewModel.isLocallyAvailable(downloadStatus: .downloaded))
     }
+
+    @Test func cloudOnlyFileIsNotHashedEvenWhenReadable() throws {
+        let folder = try makeFolderWithSampleBook(pages: 1)
+        let file = folder.appendingPathComponent("sample.cbz")
+        #expect(LibraryViewModel.hashIfLocal(file, type: .cbz, downloadStatus: .notDownloaded) == nil)
+        #expect(LibraryViewModel.hashIfLocal(file, type: .cbz, downloadStatus: nil) != nil)
+    }
 }

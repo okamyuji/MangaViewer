@@ -265,3 +265,19 @@ struct ReaderNextVolumeTests {
         #expect(reader.currentBook == nil)
     }
 }
+
+struct NextVolumeSymlinkTests {
+    @Test func booksStoredUnderSymlinkedAndRealFolderPathsAreSiblings() throws {
+        let temp = FileManager.default.temporaryDirectory
+        let real = temp.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = temp.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let firstPath = link.appendingPathComponent("Vol 1.cbz").path
+        let secondPath = real.appendingPathComponent("Vol 2.cbz").path
+        let first = Book(title: "Vol 1", filePath: firstPath, type: .cbz, totalPages: 1)
+        let second = Book(title: "Vol 2", filePath: secondPath, type: .cbz, totalPages: 1)
+
+        #expect(Book.nextVolume(after: first, in: [first, second]) === second)
+    }
+}

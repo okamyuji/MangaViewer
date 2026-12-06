@@ -1,10 +1,13 @@
 import Foundation
+import OSLog
 import SwiftData
 
 /// Moves reading data saved before sync into the synced store, one book at a time. A book's data can
 /// only move once its content hash is known, so anything not yet hashed stays where it is.
 @MainActor
 enum LegacyMigrator {
+    private static let logger = Logger(subsystem: "work.okamyuji.mangaviewer", category: "LegacyMigrator")
+
     static func migrateTags(context: ModelContext, store: MetadataStore) {
         let legacyTags = (try? context.fetch(FetchDescriptor<Tag>())) ?? []
         for legacy in legacyTags {
@@ -14,7 +17,7 @@ enum LegacyMigrator {
             }
             deleteIfMoved(legacy, context: context)
         }
-        try? context.save()
+        save(context)
     }
 
     static func migrate(book: Book, context: ModelContext, store: MetadataStore) {
@@ -37,7 +40,16 @@ enum LegacyMigrator {
             link(book, to: store.tag(named: legacy.name, colorHex: legacy.colorHex), store: store)
             deleteIfMoved(legacy, context: context)
         }
-        try? context.save()
+        save(context)
+    }
+
+    /// A failed save leaves the old rows in place, so the next launch retries the move.
+    private static func save(_ context: ModelContext) {
+        do {
+            try context.save()
+        } catch {
+            logger.error("Migration save failed: \(error.localizedDescription)")
+        }
     }
 
     private static func link(_ book: Book, to tag: SyncedTag, store: MetadataStore) {
