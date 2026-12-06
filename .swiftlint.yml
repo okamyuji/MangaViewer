@@ -38,3 +38,12 @@ file_length:
 cyclomatic_complexity:
   warning: 20
   error: 30
+
+custom_rules:
+  model_configuration_without_cloudkit_choice:
+    name: "ModelConfiguration must state cloudKitDatabase"
+    # The default is .automatic: in a build with iCloud entitlements (the iPad test host, a signed
+    # build) a test or tool store silently syncs to the developer's real iCloud.
+    regex: 'ModelConfiguration\((?=(?:[^()]|\([^()]*\))*(?:isStoredInMemoryOnly|url:|schema:))(?!(?:[^()]|\([^()]*\))*cloudKitDatabase)'
+    message: "Pass cloudKitDatabase: explicitly (.none for tests and local stores)"
+    severity: error
