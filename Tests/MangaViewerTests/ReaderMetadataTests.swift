@@ -47,6 +47,58 @@ struct ReaderMetadataTests {
         reader.closeBook()
     }
 
+    @Test func toggleDuringOpenKeepsTheNewBooksBookmark() async throws {
+        let (other, otherHash) = try makeOtherBook()
+        _ = metadata.addBookmark(hash: otherHash, page: 4, note: nil)
+
+        try await whileOpeningAfterPage4(other) { reader in
+            #expect(!reader.canBookmark)
+            reader.toggleBookmark()
+        }
+
+        #expect(metadata.bookmarks(for: otherHash).map(\.pageNumber) == [4])
+    }
+
+    @Test func addDuringOpenDoesNotMarkThePreviousBooksPage() async throws {
+        let (other, otherHash) = try makeOtherBook()
+
+        try await whileOpeningAfterPage4(other) { reader in
+            reader.addBookmark(note: "x")
+        }
+
+        #expect(metadata.bookmarks(for: otherHash).isEmpty)
+    }
+
+    private func makeOtherBook() throws -> (Book, String) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("Other.cbz")
+        try SampleBook.writeCBZ(to: url, pageCount: 8)
+        let otherHash = try ContentHasher.hash(of: url, type: .cbz)
+        let other = Book(title: "Other", filePath: url.path, type: .cbz, totalPages: 8)
+        other.contentHash = otherHash
+        context.insert(other)
+        return (other, otherHash)
+    }
+
+    /// Runs `act` while `other` is opening and page 4 of the previous book is still current.
+    private func whileOpeningAfterPage4(_ other: Book, act: (ReaderViewModel) -> Void) async throws {
+        let reader = makeReader()
+        await reader.openBook(book, modelContext: context, metadata: metadata, startPage: 4)
+        let gate = IdentifyGate()
+        reader.beforePagesOpen = { await gate.hold() }
+
+        let opening = Task { await reader.openBook(other, modelContext: context, metadata: metadata) }
+        for _ in 0 ..< 250 where !gate.reached {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(gate.reached)
+        act(reader)
+        gate.release()
+        await opening.value
+        reader.closeBook()
+    }
+
     @Test func pageTurnSavesOwnDeviceProgress() async throws {
         let reader = makeReader()
         await reader.openBook(book, modelContext: context, metadata: metadata, startPage: 1)

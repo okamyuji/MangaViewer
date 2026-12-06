@@ -45,8 +45,9 @@ final class ReaderViewModel {
     }
 
     /// Bookmarks live under the book's hash, which an unhashed book gets only after it is opened.
+    /// While a book opens, `currentPage` still holds the previous book's page until the pages are counted.
     var canBookmark: Bool {
-        currentBook?.contentHash != nil && metadata != nil
+        currentBook?.contentHash != nil && metadata != nil && totalPages > 0
     }
 
     var hasBookmarkOnCurrentPage: Bool {
@@ -318,7 +319,7 @@ final class ReaderViewModel {
     }
 
     func addBookmark(note: String? = nil) {
-        guard let hash = currentBook?.contentHash, let metadata else { return }
+        guard canBookmark, let hash = currentBook?.contentHash, let metadata else { return }
         _ = metadata.addBookmark(hash: hash, page: currentPage, note: note)
     }
 
