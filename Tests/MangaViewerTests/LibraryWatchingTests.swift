@@ -3,6 +3,9 @@ import SwiftData
 import Testing
 @testable import MangaViewer
 
+/// A context does not keep its container alive, and SwiftData traps once the container is gone.
+@MainActor private var keptContainers: [ModelContainer] = []
+
 @MainActor
 private func makeContext() throws -> ModelContext {
     let schema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
@@ -10,6 +13,7 @@ private func makeContext() throws -> ModelContext {
         for: schema,
         configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
     )
+    keptContainers.append(container)
     return ModelContext(container)
 }
 

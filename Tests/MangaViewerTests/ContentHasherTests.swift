@@ -15,6 +15,18 @@ private func writeFile(_ bytes: [UInt8], named name: String, in dir: URL) throws
 }
 
 struct ContentHasherTests {
+    @Test func unreadableSubfolderThrowsInsteadOfHashingWhatIsLeft() throws {
+        let book = try tempDir()
+        _ = try writeFile([1], named: "001.png", in: book)
+        let locked = book.appendingPathComponent("extra")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        _ = try writeFile([2], named: "002.png", in: locked)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+
+        #expect(throws: (any Error).self) { try ContentHasher.hash(of: book, type: .folder) }
+    }
+
     @Test func pageSymlinkedOutsideTheFolderHashesByItsNameInTheBook() throws {
         let book = try tempDir()
         let elsewhere = try tempDir()

@@ -5,11 +5,13 @@ import Testing
 @MainActor
 @Suite("Book library membership Tests")
 struct BookLibraryMembershipTests {
+    /// A context does not keep its container alive, and SwiftData traps once the container is gone.
+    private let container: ModelContainer
     private let context: ModelContext
 
     init() throws {
         let schema = Schema([Book.self, ReadingProgress.self, Bookmark.self, Tag.self])
-        let container = try ModelContainer(
+        container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
         )

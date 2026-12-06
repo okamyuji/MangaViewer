@@ -55,6 +55,7 @@ final class ReaderViewModel {
     private(set) var isCurrentPageWide: Bool = false
     /// Whether the display is showing a single page (wide primary or wide secondary)
     private var displaysSinglePage: Bool = false
+    private var isIdentifying = false
     /// Set by the view when the reader area is portrait (iPad held upright)
     private(set) var prefersSinglePage: Bool = false
 
@@ -441,13 +442,12 @@ extension ReaderViewModel {
     private func saveProgress() {
         guard let book = currentBook, totalPages > 0 else { return }
         let completed = currentPage + currentStep >= totalPages
-        if let metadata {
-            // Until the hash is known the page is only a guess, and migrating it would override the synced one.
-            if let hash = book.contentHash {
-                metadata.saveProgress(hash: hash, page: currentPage, completed: completed)
-            }
+        if let hash = book.contentHash, let metadata {
+            metadata.saveProgress(hash: hash, page: currentPage, completed: completed)
             return
         }
+        // While the hash is computed the page is only a guess, and migrating it would override the synced one.
+        guard !isIdentifying else { return }
 
         // Without a hash (the file could not be read) the old store keeps it until the hash is known.
         if book.progress == nil {
@@ -471,7 +471,9 @@ extension ReaderViewModel {
     /// False when a newer open replaced this one while the hash was computed.
     private func identifyIfNeeded(_ book: Book, at url: URL, requestID: Int, startPage: Int?) async -> Bool {
         guard let metadata, book.contentHash == nil else { return true }
+        isIdentifying = true
         await identify(book, at: url, metadata: metadata)
+        isIdentifying = false
         guard isCurrentOpen(requestID) else { return false }
         // The position picked before the hash was known came from the old store.
         if startPage == nil {

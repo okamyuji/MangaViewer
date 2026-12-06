@@ -30,8 +30,14 @@ enum ContentHasher {
     private static func folderManifest(of folder: URL) throws -> String {
         _ = try folder.checkResourceIsReachable()
         let root = folder.resolvingSymlinksInPath().path + "/"
+        // A folder that cannot be listed in full would hash to a different identity on each device.
+        var listingError: (any Error)?
         guard let enumerator = FileManager.default.enumerator(
-            at: folder, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
+            at: folder, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles],
+            errorHandler: { _, error in
+                listingError = error
+                return false
+            }
         ) else {
             throw MangaViewerError.archiveNotFound
         }
@@ -44,6 +50,9 @@ enum ContentHasher {
             let size = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             // The byte count keeps a name holding a tab or newline from reading as two entries.
             lines.append("\(relative.utf8.count):\(relative)\t\(size)\n")
+        }
+        if let listingError {
+            throw listingError
         }
         guard !lines.isEmpty else { throw MangaViewerError.extractionFailed("No pages in folder") }
         return lines.sorted().joined()

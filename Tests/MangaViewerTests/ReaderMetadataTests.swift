@@ -133,6 +133,28 @@ struct ReaderMetadataTests {
         #expect(metadata.progress(for: hash)?.isCompleted == true)
     }
 
+    @Test func aBookWhoseHashFailsStillKeepsItsPositionInTheOldStore() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for index in 1 ... 4 {
+            let page = folder.appendingPathComponent(String(format: "%03d.png", index))
+            try TestImages.pngData(width: 8, height: 8).write(to: page)
+        }
+        let locked = folder.appendingPathComponent("extra")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        let unhashable = Book(title: "pages", filePath: folder.path, type: .folder, totalPages: 4)
+        context.insert(unhashable)
+        let reader = makeReader()
+
+        await reader.openBook(unhashable, modelContext: context, metadata: metadata, startPage: 2)
+        reader.closeBook()
+
+        #expect(unhashable.contentHash == nil)
+        #expect(unhashable.progress?.currentPage == 2)
+    }
+
     @Test func bookmarkingWaitsForTheBooksHash() async {
         let reader = makeReader()
         await reader.openBook(book, modelContext: context)

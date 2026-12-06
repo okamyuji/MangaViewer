@@ -55,12 +55,15 @@ struct NextVolumeSelectionTests {
 @MainActor
 @Suite("Reader next volume Tests", .serialized)
 struct ReaderNextVolumeTests {
+    /// A context does not keep its container alive, and SwiftData traps once the container is gone.
+    private let container: ModelContainer
     private let context: ModelContext
     private let first: Book
     private let second: Book
 
     init() throws {
-        context = try ModelContext(ModelContainerFactory.make(inMemory: true))
+        container = try ModelContainerFactory.make(inMemory: true)
+        context = ModelContext(container)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let firstURL = folder.appendingPathComponent("Vol 9.cbz")
