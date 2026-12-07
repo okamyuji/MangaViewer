@@ -18,6 +18,8 @@ final class SettingsViewModel {
 
     @ObservationIgnored
     @AppStorage("watchedFolders") private var storedWatchedFolders: Data = .init()
+    /// AppStorage inside an Observable class does not notify views, so every write bumps this.
+    private var watchedFoldersRevision = 0
 
     init(store: UserDefaults = AppEnvironment.settingsStore) {
         _storedReadingDirection = AppStorage(
@@ -39,10 +41,12 @@ final class SettingsViewModel {
 
     var watchedFolders: [URL] {
         get {
-            (try? JSONDecoder().decode([URL].self, from: storedWatchedFolders)) ?? []
+            _ = watchedFoldersRevision
+            return (try? JSONDecoder().decode([URL].self, from: storedWatchedFolders)) ?? []
         }
         set {
             storedWatchedFolders = (try? JSONEncoder().encode(newValue)) ?? Data()
+            watchedFoldersRevision += 1
         }
     }
 
