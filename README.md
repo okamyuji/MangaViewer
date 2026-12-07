@@ -143,6 +143,7 @@ MangaViewer/
 ├── scripts/
 │   ├── build-app.sh                 # SPMリリースビルド＋.app作成
 │   ├── generate-icon.swift          # アプリアイコンの生成
+│   ├── lint.sh                      # 固定したバージョンのSwiftLintとSwiftFormatで検査する
 │   ├── stamp-version.sh             # ビルドしたアプリにバージョンとビルド番号を書く
 │   └── stamp-version.test.sh        # stamp-version.shの試験
 │

@@ -11,6 +11,8 @@ SWIFTLINT_SHA256=c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cache="${LINT_TOOLS_DIR:-$HOME/Library/Caches/MangaViewer-lint-tools}"
+mkdir -p "$cache"
+cache="$(cd "$cache" && pwd)"
 
 # fetch <name> <version> <url> <sha256>: prints the path of the pinned binary, downloading it once.
 fetch() {
@@ -19,7 +21,10 @@ fetch() {
         mkdir -p "$dir"
         zip="$dir/download.zip"
         curl -fsSL -o "$zip" "$3"
-        echo "$4  $zip" | shasum -a 256 -c - >/dev/null
+        echo "$4  $zip" | shasum -a 256 -c - >/dev/null || {
+            echo "SHA-256 mismatch for $1 $2 ($3)" >&2
+            exit 1
+        }
         unzip -oq "$zip" -d "$dir"
         rm -f "$zip"
         chmod +x "$dir/$1"
@@ -40,9 +45,13 @@ case "${1:-}" in
         "$swiftformat" .
         "$swiftlint" lint --fix --quiet
         ;;
-    *)
+    "")
         "$swiftlint" lint --quiet
         "$swiftformat" --lint .
         sh scripts/stamp-version.test.sh
+        ;;
+    *)
+        echo "usage: sh scripts/lint.sh [--fix]" >&2
+        exit 2
         ;;
 esac
