@@ -253,6 +253,8 @@ xcrun devicectl device install app --device <識別子> build/ipad/Build/Product
 
 本番に反映したスキーマで許される変更は項目の追加だけで、項目の削除、名前の変更、型の変更はできません。
 
+Xcodeから起動した版はCloudKitの開発環境を、App StoreやTestFlightから入れた版は本番環境を使います。2つの環境のデータは行き来しないので、同期を試すときは両方の端末を同じ種類の版にそろえます。
+
 `swift run`と`scripts/build-app.sh`で作る版はentitlementsを持たないため、同期の対象外です。この版は端末内のストアを`~/Library/Application Support/work.okamyuji.mangaviewer.dev/`に置き、サンドボックス版のデータには触れません。
 
 ### Xcodeプロジェクト生成
