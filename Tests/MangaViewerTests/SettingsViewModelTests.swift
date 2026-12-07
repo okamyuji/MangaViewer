@@ -51,6 +51,41 @@ struct SettingsViewModelTests {
         #expect(posted.raised)
     }
 
+    @Test func aChangeMadeThroughAnotherInstanceNotifiesTheViewsToo() async throws {
+        let store = UserDefaults(suiteName: "SettingsViewModelTests-\(UUID().uuidString)") ?? .standard
+        let shown = SettingsViewModel(store: store)
+        let other = SettingsViewModel(store: store)
+        let changed = Flag()
+        withObservationTracking { _ = shown.watchedFolders } onChange: { changed.raised = true }
+
+        try await other.addWatchedFolder(folder())
+
+        #expect(changed.raised)
+        #expect(shown.watchedFolders.count == 1)
+    }
+
+    @Test func changingTheReadingDirectionNotifiesTheViews() {
+        let settings = makeSettings()
+        let changed = Flag()
+        withObservationTracking { _ = settings.readingDirection } onChange: { changed.raised = true }
+
+        settings.readingDirection = .leftToRight
+
+        #expect(changed.raised)
+        #expect(settings.readingDirection == .leftToRight)
+    }
+
+    @Test func changingTheZoomModeNotifiesTheViews() {
+        let settings = makeSettings()
+        let changed = Flag()
+        withObservationTracking { _ = settings.zoomMode } onChange: { changed.raised = true }
+
+        settings.zoomMode = .fitWidth
+
+        #expect(changed.raised)
+        #expect(settings.zoomMode == .fitWidth)
+    }
+
     @Test func addingAWatchedFolderNotifiesTheViewsThatListThem() async throws {
         let settings = makeSettings()
         let changed = Flag()

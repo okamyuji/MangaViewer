@@ -495,6 +495,41 @@ struct DeletingBooksTests {
         #expect(settings.watchedFolders == [folder])
     }
 
+    @Test func deletingAPageFolderBookStopsWatchingThatFolder() async throws {
+        let context = try makeContext()
+        let settings = SettingsViewModel(store: makeIsolatedSettingsStore())
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .appendingPathComponent("Vol1")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try TestImages.pngData(width: 6, height: 9).write(to: folder.appendingPathComponent("001.png"))
+        let library = LibraryViewModel(modelContext: context, startWatching: false, settings: settings)
+        await library.addFolder(folder)
+
+        try await library.deleteBooks(context.fetch(FetchDescriptor<Book>())).value
+
+        #expect(settings.watchedFolders.isEmpty)
+    }
+
+    @Test func deletingBooksOfOneFolderKeepsWatchingAFolderWhoseNameStartsTheSame() async throws {
+        let context = try makeContext()
+        let settings = SettingsViewModel(store: makeIsolatedSettingsStore())
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manga = parent.appendingPathComponent("Manga")
+        let manga2 = parent.appendingPathComponent("Manga2")
+        for folder in [manga, manga2] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try SampleBook.writeCBZ(to: folder.appendingPathComponent("sample.cbz"), pageCount: 2)
+        }
+        let library = LibraryViewModel(modelContext: context, startWatching: false, settings: settings)
+        await library.addFolder(manga)
+        await library.addFolder(manga2)
+
+        let inManga2 = try context.fetch(FetchDescriptor<Book>()).filter { $0.filePath.contains("/Manga2/") }
+        try await library.deleteBooks(context.fetch(FetchDescriptor<Book>()).filter { !inManga2.contains($0) }).value
+
+        #expect(settings.watchedFolders.map(\.lastPathComponent) == ["Manga2"])
+    }
+
     @Test func deletingBooksLeavesAnUnrelatedEmptyWatchedFolderAlone() async throws {
         let context = try makeContext()
         let settings = SettingsViewModel(store: makeIsolatedSettingsStore())
