@@ -42,7 +42,9 @@ struct SettingsViewModelTests {
         let observer = NotificationCenter.default.addObserver(
             forName: .watchedFolderRemoved, object: nil, queue: nil
         ) { note in
-            if note.object as? URL == watched { posted.raised = true }
+            if note.object as? URL == watched {
+                posted.raised = true
+            }
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
