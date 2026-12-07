@@ -463,3 +463,50 @@ struct BackfillDownloadPolicyTests {
         #expect(LibraryViewModel.hashIfLocal(file, type: .cbz, downloadStatus: nil) != nil)
     }
 }
+
+@Suite("Deleting books Tests", .serialized)
+@MainActor
+struct DeletingBooksTests {
+    @Test func deletingTheLastBookOfAnAddedFolderStopsWatchingIt() async throws {
+        let context = try makeContext()
+        let settings = SettingsViewModel(store: makeIsolatedSettingsStore())
+        let folder = try makeFolderWithSampleBook(pages: 2)
+        let library = LibraryViewModel(modelContext: context, startWatching: false, settings: settings)
+        await library.addFolder(folder)
+
+        try await library.deleteBooks(context.fetch(FetchDescriptor<Book>())).value
+
+        #expect(try context.fetchCount(FetchDescriptor<Book>()) == 0)
+        #expect(settings.watchedFolders.isEmpty)
+    }
+
+    @Test func deletingOneOfTwoBooksKeepsWatchingTheFolder() async throws {
+        let context = try makeContext()
+        let settings = SettingsViewModel(store: makeIsolatedSettingsStore())
+        let folder = try makeFolderWithSampleBook(pages: 2)
+        try SampleBook.writeCBZ(to: folder.appendingPathComponent("second.cbz"), pageCount: 2)
+        let library = LibraryViewModel(modelContext: context, startWatching: false, settings: settings)
+        await library.addFolder(folder)
+
+        let first = try #require(try context.fetch(FetchDescriptor<Book>()).first)
+        await library.deleteBooks([first]).value
+
+        #expect(try context.fetchCount(FetchDescriptor<Book>()) == 1)
+        #expect(settings.watchedFolders == [folder])
+    }
+
+    @Test func deletingBooksLeavesAnUnrelatedEmptyWatchedFolderAlone() async throws {
+        let context = try makeContext()
+        let settings = SettingsViewModel(store: makeIsolatedSettingsStore())
+        let folder = try makeFolderWithSampleBook(pages: 2)
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        await settings.addWatchedFolder(empty)
+        let library = LibraryViewModel(modelContext: context, startWatching: false, settings: settings)
+        await library.addFolder(folder)
+
+        try await library.deleteBooks(context.fetch(FetchDescriptor<Book>())).value
+
+        #expect(settings.watchedFolders == [empty])
+    }
+}

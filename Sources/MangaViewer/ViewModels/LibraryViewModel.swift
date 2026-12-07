@@ -7,7 +7,7 @@ final class LibraryViewModel {
     let modelContext: ModelContext
     private let libraryWatcher = LibraryWatcher()
 
-    private let settingsViewModel: SettingsViewModel
+    let settingsViewModel: SettingsViewModel
     private var isRefreshing = false
     /// Folders already reported as inaccessible, so repeated rescans do not raise the alert again
     private var reportedInaccessiblePaths: Set<String> = []
