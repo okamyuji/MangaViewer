@@ -58,6 +58,8 @@ targets:
         Release:
           SWIFT_OPTIMIZATION_LEVEL: -O
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(MANGAVIEWER_EXTRA_CONDITIONS)
+          # A developer-signed build uses the CloudKit development environment unless the entitlements name Production.
+          CODE_SIGN_ENTITLEMENTS: $(MANGAVIEWER_ENTITLEMENTS:default=MangaViewer-Release.entitlements)
 
   MangaViewerTests:
     type: bundle.unit-test
@@ -130,6 +132,7 @@ targets:
         Release:
           SWIFT_OPTIMIZATION_LEVEL: -O
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(MANGAVIEWER_EXTRA_CONDITIONS)
+          CODE_SIGN_ENTITLEMENTS: MangaViewer-iPad-Release.entitlements
 
   MangaViewerTests-iPad:
     type: bundle.unit-test

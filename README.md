@@ -246,7 +246,7 @@ xcrun devicectl device install app --device <識別子> build/ipad/Build/Product
 
 ### iCloud同期の準備
 
-1. 開発者アカウントでiCloudコンテナ`iCloud.work.okamyuji.mangaviewer`を作ります。自分のチームでビルドするときは、自分のチームのコンテナIDを作ります。そのIDを`MangaViewer.entitlements`、`MangaViewer-iPad.entitlements`、`ModelContainerFactory.containerID`の3か所に書きます。
+1. 開発者アカウントでiCloudコンテナ`iCloud.work.okamyuji.mangaviewer`を作ります。自分のチームでビルドするときは、自分のチームのコンテナIDを作ります。そのIDを`MangaViewer.entitlements`、`MangaViewer-Release.entitlements`、`MangaViewer-iPad.entitlements`、`MangaViewer-iPad-Release.entitlements`、`ModelContainerFactory.containerID`の5か所に書きます。
 2. `Local.xcconfig`に自分の`DEVELOPMENT_TEAM`を書き、XcodeでmacOS版とiPad版をビルドします。
 3. Debugビルドを起動引数`-InitializeCloudKitSchema`付きで一度起動し、開発環境にCloudKitのスキーマを作ります。アプリがまだ書いていない項目もこの手順で作られます。
 4. 最初に本番へ反映する前に、レコード型と項目の名前と型を見直します。
@@ -254,7 +254,9 @@ xcrun devicectl device install app --device <識別子> build/ipad/Build/Product
 
 本番に反映したスキーマで許される変更は項目の追加だけで、項目の削除、名前の変更、型の変更はできません。
 
-Xcodeから起動したアプリはCloudKitの開発環境を、App StoreやTestFlightから入れたアプリは本番環境を使います。2つの環境のデータは行き来しないので、同期を試すときは両方の端末を同じ種類のビルドにそろえます。
+DebugビルドはCloudKitの開発環境を使います。Releaseビルドは`*-Release.entitlements`で本番環境を指定するので、開発者の署名で作って直接入れたものも本番環境を使います。2つの環境のデータは行き来しないので、同期を試すときは両方の端末を同じ構成のビルドにそろえます。
+
+macOS版のentitlementsには、iCloudの常駐プロセスへの接続を許す例外（`com.apple.security.temporary-exception.mach-lookup.global-name`の`com.apple.cloudd`）を入れています。この例外が無いと、macOS 27ではサンドボックスがその接続を拒み、Xcode以外から起動したアプリの同期がCKError 6（Error connecting to CloudKit daemon）で止まります。Mac App Storeに出すときは、審査でこの例外の理由を説明する必要があります。
 
 `swift run`と`scripts/build-app.sh`で作るアプリはentitlementsを持たないため、同期の対象外です。このアプリは端末内のストアを`~/Library/Application Support/work.okamyuji.mangaviewer.dev/`に置き、サンドボックス版のデータには触れません。
 
