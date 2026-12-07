@@ -28,7 +28,7 @@ jobs:
       - run: bundle install
         env:
           BUNDLE_FROZEN: "true"
-      - run: brew install xcodegen swiftlint swiftformat
+      - run: brew install xcodegen
       # Local.xcconfig は手元の署名チームを書く gitignore 対象のファイル。CI では署名しない
       # iCloud の entitlements は署名チームがないとビルドできないので、CI では iCloud なしでビルドする
       - run: printf 'DEVELOPMENT_TEAM =\nMANGAVIEWER_ENTITLEMENTS = MangaViewer-CI.entitlements\nMANGAVIEWER_EXTRA_CONDITIONS = NO_CLOUDKIT\n' > Local.xcconfig

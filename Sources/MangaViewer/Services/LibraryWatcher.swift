@@ -52,6 +52,10 @@ final class LibraryWatcher {
         for source in removed {
             source.cancel()
         }
+        // The sources removed above may belong to a watched folder nested inside this one
+        for root in watchedRoots where root.standardizedFileURL.path.hasPrefix(folderPathSlash) {
+            watchDirectoryRecursively(root)
+        }
     }
 
     func unwatchAll() {

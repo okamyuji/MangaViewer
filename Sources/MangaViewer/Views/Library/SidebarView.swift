@@ -288,6 +288,10 @@ struct SidebarView: View {
         #endif
         // Delete in the same update that clears the selection; a later delete leaves the list
         // redrawing selected rows whose models are gone
+        if let library {
+            library.deleteBooks(books)
+            return
+        }
         for book in books {
             modelContext.delete(book)
         }

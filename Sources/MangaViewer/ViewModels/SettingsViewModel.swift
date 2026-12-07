@@ -6,6 +6,24 @@ extension Notification.Name {
     static let watchedFolderAdded = Notification.Name("MangaViewerWatchedFolderAdded")
 }
 
+/// AppStorage inside an Observable class does not notify views, and each window holds its own
+/// SettingsViewModel, so every settings write bumps a counter shared by all instances on that store.
+@Observable
+@MainActor
+private final class SettingsRevision {
+    private static var byStore: [ObjectIdentifier: SettingsRevision] = [:]
+    var value = 0
+
+    static func of(_ store: UserDefaults) -> SettingsRevision {
+        if let existing = byStore[ObjectIdentifier(store)] {
+            return existing
+        }
+        let created = SettingsRevision()
+        byStore[ObjectIdentifier(store)] = created
+        return created
+    }
+}
+
 @Observable
 @MainActor
 final class SettingsViewModel {
@@ -19,7 +37,10 @@ final class SettingsViewModel {
     @ObservationIgnored
     @AppStorage("watchedFolders") private var storedWatchedFolders: Data = .init()
 
+    private let revision: SettingsRevision
+
     init(store: UserDefaults = AppEnvironment.settingsStore) {
+        revision = SettingsRevision.of(store)
         _storedReadingDirection = AppStorage(
             wrappedValue: ReadingDirection.rightToLeft.rawValue, "defaultReadingDirection", store: store
         )
@@ -28,21 +49,35 @@ final class SettingsViewModel {
     }
 
     var readingDirection: ReadingDirection {
-        get { ReadingDirection(rawValue: storedReadingDirection) ?? .rightToLeft }
-        set { storedReadingDirection = newValue.rawValue }
+        get {
+            _ = revision.value
+            return ReadingDirection(rawValue: storedReadingDirection) ?? .rightToLeft
+        }
+        set {
+            storedReadingDirection = newValue.rawValue
+            revision.value += 1
+        }
     }
 
     var zoomMode: ZoomMode {
-        get { ZoomMode(rawValue: storedZoomMode) ?? .fitPage }
-        set { storedZoomMode = newValue.rawValue }
+        get {
+            _ = revision.value
+            return ZoomMode(rawValue: storedZoomMode) ?? .fitPage
+        }
+        set {
+            storedZoomMode = newValue.rawValue
+            revision.value += 1
+        }
     }
 
     var watchedFolders: [URL] {
         get {
-            (try? JSONDecoder().decode([URL].self, from: storedWatchedFolders)) ?? []
+            _ = revision.value
+            return (try? JSONDecoder().decode([URL].self, from: storedWatchedFolders)) ?? []
         }
         set {
             storedWatchedFolders = (try? JSONEncoder().encode(newValue)) ?? Data()
+            revision.value += 1
         }
     }
 
