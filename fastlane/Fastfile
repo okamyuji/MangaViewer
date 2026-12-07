@@ -32,9 +32,7 @@ platform :mac do
 
   desc "Run linter and formatter checks"
   lane :lint do
-    sh("cd .. && swiftlint lint --quiet")
-    sh("cd .. && swiftformat --lint .")
-    sh("cd .. && sh scripts/stamp-version.test.sh")
+    sh("cd .. && sh scripts/lint.sh")
   end
 
   desc "Build release"

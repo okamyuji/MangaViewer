@@ -143,7 +143,7 @@ MangaViewer/
 ├── scripts/
 │   ├── build-app.sh                 # SPMリリースビルド＋.app作成
 │   ├── generate-icon.swift          # アプリアイコンの生成
-│   ├── stamp-version.sh             # ビルドしたアプリに版とビルド番号を書く
+│   ├── stamp-version.sh             # ビルドしたアプリにバージョンとビルド番号を書く
 │   └── stamp-version.test.sh        # stamp-version.shの試験
 │
 └── fastlane/
@@ -201,7 +201,7 @@ erDiagram
     }
 ```
 
-- `Book`は端末内のストアに置きます。`ReadingProgress`、`Bookmark`、`Tag`は同期前の版のデータで、本の`contentHash`が決まった時点で同期ストアへ移します。
+- `Book`は端末内のストアに置きます。`ReadingProgress`、`Bookmark`、`Tag`は同期前のバージョンのデータで、本の`contentHash`が決まった時点で同期ストアへ移します。
 - 読書位置は端末ごとに`DeviceProgress`を持ち、`updatedAt`が最新の値を使います。
 - 2台で同じ本の`BookRecord`ができた場合は、`createdAt`が最古の記録に統合します。
 
@@ -249,13 +249,13 @@ xcrun devicectl device install app --device <識別子> build/ipad/Build/Product
 2. `Local.xcconfig`に自分の`DEVELOPMENT_TEAM`を書き、XcodeでmacOS版とiPad版をビルドします。
 3. Debugビルドを起動引数`-InitializeCloudKitSchema`付きで一度起動し、開発環境にCloudKitのスキーマを作ります。アプリがまだ書いていない項目もこの手順で作られます。
 4. 最初に本番へ反映する前に、レコード型と項目の名前と型を見直します。
-5. CloudKit Consoleでスキーマを本番環境へ反映します。反映を忘れると配布した版で同期が動かないので、リリースの前に必ず行います。
+5. CloudKit Consoleでスキーマを本番環境へ反映します。反映を忘れると配布したアプリで同期が動かないので、リリースの前に必ず行います。
 
 本番に反映したスキーマで許される変更は項目の追加だけで、項目の削除、名前の変更、型の変更はできません。
 
-Xcodeから起動した版はCloudKitの開発環境を、App StoreやTestFlightから入れた版は本番環境を使います。2つの環境のデータは行き来しないので、同期を試すときは両方の端末を同じ種類の版にそろえます。
+Xcodeから起動したアプリはCloudKitの開発環境を、App StoreやTestFlightから入れたアプリは本番環境を使います。2つの環境のデータは行き来しないので、同期を試すときは両方の端末を同じ種類のビルドにそろえます。
 
-`swift run`と`scripts/build-app.sh`で作る版はentitlementsを持たないため、同期の対象外です。この版は端末内のストアを`~/Library/Application Support/work.okamyuji.mangaviewer.dev/`に置き、サンドボックス版のデータには触れません。
+`swift run`と`scripts/build-app.sh`で作るアプリはentitlementsを持たないため、同期の対象外です。このアプリは端末内のストアを`~/Library/Application Support/work.okamyuji.mangaviewer.dev/`に置き、サンドボックス版のデータには触れません。
 
 ### Xcodeプロジェクト生成
 
@@ -311,7 +311,7 @@ swift test --filter ImageFileFilterTests
 swift test --verbose
 ```
 
-### 版番号
+### バージョン番号
 
 mainへのpushでCIの全ジョブが通ると、その先頭のコミットに`vX.Y.Z`タグが付きます。これを1回のリリースとします。上げる桁は、前のタグ以降のコミットの件名と本文の種類で決まります。squashマージでは、件名はPRの題名になります（PRのコミットが1つのときはそのコミットの件名）。
 
@@ -319,22 +319,16 @@ mainへのpushでCIの全ジョブが通ると、その先頭のコミットに`
 - `feat:`はminorを上げます。
 - それ以外（`fix:`、`test:`、`chore:`など）はpatchを上げます。
 
-アプリの版（`CFBundleShortVersionString`）は、ビルドしたコミットから辿れる`vX.Y.Z`タグのうち最大の版です。ビルド番号（`CFBundleVersion`）はコミット数です。Xcode、fastlane、`scripts/build-app.sh`のどれでビルドしても、`scripts/stamp-version.sh`が同じ値を書きます。タグが無いビルドは`0.0.0`になります。
+アプリのバージョン（`CFBundleShortVersionString`）は、ビルドしたコミットから辿れる`vX.Y.Z`タグのうち最大のバージョンです。ビルド番号（`CFBundleVersion`）はコミット数です。Xcode、fastlane、`scripts/build-app.sh`のどれでビルドしても、`scripts/stamp-version.sh`が同じ値を書きます。タグが無いビルドは`0.0.0`になります。
 
 ### Linter / Formatter
 
 ```bash
-# SwiftLint: Lintチェック
-swiftlint lint --quiet
+# SwiftLintとSwiftFormatの検査（CIと同じバージョンを使う）
+sh scripts/lint.sh
 
-# SwiftLint: 自動修正
-swiftlint lint --fix
-
-# SwiftFormat: フォーマット
-swiftformat .
-
-# SwiftFormat: ドライラン（変更を表示するのみ）
-swiftformat . --dryrun
+# SwiftFormatで整形し、SwiftLintで直せる違反を直す
+sh scripts/lint.sh --fix
 ```
 
 ### Fastlane
