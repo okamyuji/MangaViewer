@@ -217,7 +217,7 @@ GEM
     retriable (5.0.2)
     rexml (3.4.7)
     rouge (3.28.0)
-    rubyzip (3.7.1)
+    rubyzip (3.9.0)
     security (0.4.0)
     signet (0.22.4)
       addressable (~> 2.8)
