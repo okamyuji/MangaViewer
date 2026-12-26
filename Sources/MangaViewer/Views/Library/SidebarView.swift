@@ -160,10 +160,14 @@ struct SidebarView: View {
 
             #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(editMode.isEditing ? "Done" : "Select") {
+                    // An icon: with a text label, Add Books no longer fits in the sidebar bar of an iPad mini
+                    Button {
                         selection.removeAll()
                         editMode = editMode.isEditing ? .inactive : .active
+                    } label: {
+                        Image(systemName: editMode.isEditing ? "checkmark" : "checkmark.circle")
                     }
+                    .accessibilityLabel(editMode.isEditing ? "Done" : "Select")
                 }
 
                 if editMode.isEditing {
