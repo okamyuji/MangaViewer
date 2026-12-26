@@ -11,7 +11,7 @@ reviews:
           that collide under this rule are an accepted limit.
         - Sync stores only content hashes, reading positions, bookmarks and tag names. File paths,
           bookmark data and thumbnails stay in the local store (`cloudKitDatabase: .none`).
-        - Builds without iCloud entitlements (`swift run`, build-app.sh, CI) use their own store under
+        - Builds without iCloud entitlements (`swift run`, build-app.sh, no signing team) use their own store under
           `work.okamyuji.mangaviewer.dev` and never read the sandboxed app's data.
         - Conflicts: each device writes only its own progress row and the newest row wins; duplicate
           records for one hash merge into the oldest (createdAt, then UUID).

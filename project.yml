@@ -43,7 +43,7 @@ targets:
         INFOPLIST_FILE: Info.plist
         MARKETING_VERSION: "0.0.0"
         CURRENT_PROJECT_VERSION: "0"
-        # CI points this at an iCloud-free copy: iCloud entitlements need a signing team it does not have.
+        # Local.xcconfig can point this at an iCloud-free copy: iCloud entitlements need a signing team.
         CODE_SIGN_ENTITLEMENTS: $(MANGAVIEWER_ENTITLEMENTS:default=MangaViewer.entitlements)
         SWIFT_STRICT_CONCURRENCY: complete
         ENABLE_UPCOMING_FEATURE_STRICT_CONCURRENCY: true

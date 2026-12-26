@@ -36,5 +36,5 @@ fi
 
 # Git exports these to hooks, and the tests and builds run git in other repositories
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
-bundle exec fastlane ci </dev/null
+bundle exec fastlane ci
 echo "$tree" >"$verified"

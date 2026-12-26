@@ -367,6 +367,7 @@ sudo automationmodetool enable-automationmode-without-authentication
 - 実行には`Local.xcconfig`、XcodeGen、iPadシミュレータが必要です。
 - 実行中はUIテストがMacの画面を操作します。
 - 文書と`.github`だけの変更、検査に通った内容と同じpushでは実行しません。
+- フックがまだないブランチでは検査が走りません。mainを取り込んでからpushします。
 - DependabotのPRはフックを通りません。マージする前にブランチをチェックアウトし、`bundle exec fastlane ci`を実行します。
 
 ### クリーン
