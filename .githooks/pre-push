@@ -1,0 +1,40 @@
+#!/bin/sh
+# Runs the fastlane ci lane (lint, macOS and iPad tests, release builds) before a push. GitHub Actions does not run it.
+set -eu
+
+verified="$(git rev-parse --git-path fastlane-ci-verified)"
+zero=0000000000000000000000000000000000000000
+head_sha=$(git rev-parse HEAD)
+tree=$(git rev-parse 'HEAD^{tree}')
+needed=
+
+while read -r _ local_sha remote_ref remote_sha; do
+    [ "$local_sha" != "$zero" ] || continue
+    case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+    # A new branch or a remote commit that was never fetched has nothing to compare with, so compare with main
+    base=$remote_sha
+    git cat-file -e "$base^{commit}" 2>/dev/null || base=$(git merge-base origin/main "$local_sha")
+    # Leave out files that the lane neither builds nor tests
+    changed=$(git diff --name-only "$base" "$local_sha" -- . ':!*.md' ':!docs' ':!.github' ':!.coderabbit.yaml')
+    [ -n "$changed" ] || continue
+    if [ "$local_sha" != "$head_sha" ]; then
+        echo "pre-push: $remote_ref はチェックアウト中のコミットではないので検査できません。チェックアウトしてから push してください" >&2
+        exit 1
+    fi
+    needed=1
+done
+
+[ -n "$needed" ] || exit 0
+if [ "$(cat "$verified" 2>/dev/null)" = "$tree" ]; then
+    echo "pre-push: この内容は検査済みです" >&2
+    exit 0
+fi
+if [ -n "$(git status --porcelain)" ]; then
+    echo "pre-push: 未コミットの変更があると、push する内容と違うものを検査します。コミットするか退避してください" >&2
+    exit 1
+fi
+
+# Git exports these to hooks, and the tests and builds run git in other repositories
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+bundle exec fastlane ci </dev/null
+echo "$tree" >"$verified"

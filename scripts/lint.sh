@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs the same lint checks as the CI lint lane with pinned tool versions.
-# Homebrew installs whatever version is current, so CI and a local machine drifted apart and a file that
-# passed locally failed in CI; both now download the same release and check its SHA-256.
+# Runs the lint checks of the fastlane lint lane with pinned tool versions.
+# Homebrew installs whatever version is current, so two machines can disagree about the same file;
+# this downloads one release and checks its SHA-256.
 set -eu
 
 SWIFTFORMAT_VERSION=0.64.7
@@ -49,6 +49,7 @@ case "${1:-}" in
         "$swiftlint" lint --quiet
         "$swiftformat" --lint .
         sh scripts/stamp-version.test.sh
+        sh scripts/pre-push.test.sh
         ;;
     *)
         echo "usage: sh scripts/lint.sh [--fix]" >&2

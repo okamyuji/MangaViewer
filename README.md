@@ -72,6 +72,7 @@ flowchart TB
 MangaViewer/
 ├── Package.swift                    # SPMパッケージ定義
 ├── project.yml                      # XcodeGen設定
+├── .githooks/pre-push               # push前にfastlaneのciレーンを実行する
 ├── Info.plist                       # macOS版のアプリ情報
 ├── Info-iPad.plist                  # iPad版のアプリ情報
 ├── MangaViewer.entitlements         # App Sandboxエンタイトルメント
@@ -145,7 +146,8 @@ MangaViewer/
 │   ├── generate-icon.swift          # アプリアイコンの生成
 │   ├── lint.sh                      # 固定したバージョンのSwiftLintとSwiftFormatで検査する
 │   ├── stamp-version.sh             # ビルドしたアプリにバージョンとビルド番号を書く
-│   └── stamp-version.test.sh        # stamp-version.shの試験
+│   ├── stamp-version.test.sh        # stamp-version.shの試験
+│   └── pre-push.test.sh             # .githooks/pre-pushの試験
 │
 └── fastlane/
     ├── Appfile
@@ -327,7 +329,7 @@ mainへのpushでCIの全ジョブが通ると、その先頭のコミットに`
 ### Linter / Formatter
 
 ```bash
-# SwiftLintとSwiftFormatの検査（CIと同じバージョンを使う）
+# SwiftLintとSwiftFormatの検査（バージョンを固定して使う）
 sh scripts/lint.sh
 
 # SwiftFormatで整形し、SwiftLintで直せる違反を直す
@@ -351,6 +353,21 @@ bundle exec fastlane ipad_test
 # macOSとiPadのリリースビルド
 bundle exec fastlane build
 ```
+
+### push前の検査
+
+`.githooks/pre-push`は、push前に`bundle exec fastlane ci`（検査、macOSとiPadのテスト、リリースビルド）を実行し、失敗したらpushを止めます。GitHub Actionsはこの検査を実行しないので、cloneしたら次のコマンドでフックを有効にします。
+
+```bash
+bundle install
+git config core.hooksPath .githooks
+sudo automationmodetool enable-automationmode-without-authentication
+```
+
+- 実行には`Local.xcconfig`、XcodeGen、iPadシミュレータが必要です。
+- 実行中はUIテストがMacの画面を操作します。
+- 文書と`.github`だけの変更、検査に通った内容と同じpushでは実行しません。
+- DependabotのPRはフックを通りません。マージする前にブランチをチェックアウトし、`bundle exec fastlane ci`を実行します。
 
 ### クリーン
 
