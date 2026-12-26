@@ -8,7 +8,10 @@ platform :mac do
 
   desc "Run macOS unit and UI tests"
   lane :test do
-    sh("cd .. && xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer -configuration Debug test")
+    # The UI tests share the desktop with whoever uses the Mac, so a stray click or key can fail one;
+    # a failed test is retried (up to 3 runs in all), and a real failure fails every run
+    sh("cd .. && xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer -configuration Debug " \
+       "-retry-tests-on-failure test")
   end
 
   desc "Run unit and UI tests on the first available iPad simulator"
