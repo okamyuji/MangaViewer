@@ -8,7 +8,10 @@ platform :mac do
 
   desc "Run macOS unit and UI tests"
   lane :test do
-    sh("cd .. && xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer -configuration Debug test")
+    # The UI tests share the desktop with whoever uses the Mac, so a stray click or key can fail one;
+    # a failed test is retried (up to 3 runs in all), and a real failure fails every run
+    sh("cd .. && xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer -configuration Debug " \
+       "-retry-tests-on-failure test")
   end
 
   desc "Run unit and UI tests on the first available iPad simulator"
@@ -22,8 +25,8 @@ platform :mac do
                    .flat_map { |_, devices| devices }
                    .find { |device| device["name"].start_with?("iPad") }
     UI.user_error!("No iPad simulator is available") unless ipad
-    # On a loaded runner the simulator now and then takes over a minute to hand a fresh launch to XCTest,
-    # so a failed test is retried (up to 3 runs in all); a real failure fails every run. The result bundle is kept for CI to upload.
+    # On a loaded machine the simulator now and then takes over a minute to hand a fresh launch to XCTest,
+    # so a failed test is retried (up to 3 runs in all); a real failure fails every run. The result bundle is kept for inspection in Xcode.
     sh("cd .. && rm -rf build/ipad-tests.xcresult && " \
        "xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer-iPad -configuration Debug " \
        "-destination 'platform=iOS Simulator,id=#{ipad['udid']}' " \
@@ -48,7 +51,7 @@ platform :mac do
     sh("cd .. && xcodebuild -project MangaViewer.xcodeproj -scheme MangaViewer -configuration Release archive -archivePath build/MangaViewer.xcarchive")
   end
 
-  desc "Full CI pipeline: generate, lint, test (macOS and iPad), build"
+  desc "Everything .githooks/pre-push requires: generate, lint, test (macOS and iPad), build"
   lane :ci do
     generate
     lint
